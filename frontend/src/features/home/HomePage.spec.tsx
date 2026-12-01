@@ -30,6 +30,20 @@ function renderHome() {
 beforeEach(() => vi.mocked(useHomeSummary).mockReturnValue({ summary, error: null }));
 
 describe("ホーム (docs/screens/home.md)", () => {
+  it("Exaが有効なら自己研鑽の入口を表示し、旧達成率を非表示にする", () => {
+    vi.stubEnv("VITE_EXA_URL", "http://127.0.0.1:4174");
+    try {
+      renderHome();
+      for (const name of [/Exaで資格勉強/, "Exaで科目Aを練習"]) {
+        expect(screen.getByRole("link", { name })).toHaveAttribute("href", "http://127.0.0.1:4174/?subject=A");
+      }
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      expect(screen.getByText(/強み解析の対象外/)).toBeVisible();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("APIの挨拶・達成率・強みと既存画面への導線を表示する", () => {
     renderHome();
     expect(screen.getByText(summary.hero.message)).toBeInTheDocument();

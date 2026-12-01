@@ -55,6 +55,7 @@ export default defineConfig({
         "src/features/ojt/useOjtConfiguration.ts",
         "src/features/ojt/OjtSettingsPage.tsx",
         "src/features/study/useQuiz.ts",
+        "src/features/study/exaPilot.ts",
         "src/features/study/QuizPracticeReason.tsx",
         "src/features/home/useHomeSummary.ts",
         "src/features/home/strengthSummary.ts",

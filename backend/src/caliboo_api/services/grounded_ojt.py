@@ -10,6 +10,8 @@ from caliboo_api.schemas.common import ChatMessage, ChatReference
 from caliboo_api.schemas.ojt import KnowledgeItem
 from caliboo_api.services import llm
 
+CHAT_HISTORY_LIMIT = 12
+
 
 class Citation(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -57,11 +59,11 @@ def insufficient_reply(dept_name: str, guidance: str) -> ChatMessage:
 
 def build_grounded_reply(dept_name: str, question: str, guidance: str,
                          knowledge: list[KnowledgeItem], history: list[ChatMessage]) -> ChatMessage:
-    history = history[-12:]
+    history = history[-CHAT_HISTORY_LIMIT:]
     sources = search_knowledge(knowledge, question, history)
     if not sources:
         return insufficient_reply(dept_name, guidance)
-    if llm.provider_name() == "manual":
+    if llm.provider_name() != "openai":
         references = [ChatReference(label=item.title, knowledgeId=item.id,
                                     quote=item.description[:800]) for item in sources]
         text = f"{dept_name}の関連資料から該当箇所を示します。原文を確認し、不明な点は講師に相談してください。"

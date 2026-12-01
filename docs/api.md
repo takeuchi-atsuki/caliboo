@@ -6,6 +6,8 @@ FastAPIアプリ本体: `backend/src/caliboo_api/main.py`。CORS設定は持た�
 
 ## 認証
 
+ブラウザーは業務APIとパスワード変更APIに、表示中の利用者IDを示す `X-Caliboo-User-Id` を付ける。サーバーはCookieで認証した本人と一致することを処理前に確認し、不一致なら412を返す。別タブで利用者が切り替わった際、古いフォームからの送信が別の利用者に紐づくのを防ぐ。ヘッダーは任意で、既存のAPIクライアントは引き続きCookie認証で利用できる。
+
 | Method | Path | 説明 |
 |---|---|---|
 | POST | /api/auth/login | `{"loginId": "yuki", "password": "..."}`で認証し、セッションCookie(`caliboo_session`)を設定してログイン中のユーザーを返す。ログインIDまたはパスワードの誤りは401 `{"detail": "invalid login id or password"}`(どちらの誤りかは区別しない)。`loginId`は前後空白を除いたうえで空なら422。`password`は空文字なら422で、前後空白は除かない(空白のみのパスワードは422ではなく401) |
@@ -86,6 +88,16 @@ FastAPIアプリ本体: `backend/src/caliboo_api/main.py`。CORS設定は持た�
   ]
 }
 ```
+
+### GET /api/report/history/page
+
+ログイン中の利用者の提出済み日報を、日付降順・同じ日付ではID降順で最大30件返す。各行には `id`、`date`、`mood` が含まれる。
+
+次のページがある場合は `nextBeforeId` にこのページの末尾の日報IDを返す。次回は `?beforeId=<日報ID>` を指定する。末尾に達すると `nextBeforeId` は `null` になる。指定IDが本人の提出済み日報に存在しない場合は404を返す。
+
+### GET /api/report/history/{report_id}
+
+指定IDの提出済み日報を1件取得する。項目は `GET /api/report/history` の `history` 内の1件と同じ。存在しない日報、別の利用者の日報、下書きは404を返す。
 
 ### GET /api/report/drafts
 
@@ -541,7 +553,7 @@ print(opener.open("http://localhost:8000/api/home/summary").read().decode("utf-8
 | POST | /api/ojt/escalations/{thread_id}/reply | admin。`{text}`。同じ履歴に講師名付き回答を保存。未相談404、回答済み409 |
 | GET | /api/development/strengths | 本人/講師。任意userId（他人指定はadminのみ）。candidates・jobs・reviewPending。memberには承認済み候補本文のみ。reviewPendingは講師確認待ちの有無 |
 | POST | /api/development/strengths/{user_id}/request | admin。提出材料をスナップショット化。材料なし409、対象不在404。同じ材料は同じジョブ |
-| GET | /api/development/jobs | admin。待ち/失敗jobsとprovider（manual/openai）。各jobにattempts・lastError・nextAttemptAt（Unix秒）・processing |
+| GET | /api/development/jobs | admin。待ち/失敗jobsとprovider（manual/openai/ollama）。各jobにattempts・lastError・nextAttemptAt（Unix秒）・processing |
 | POST | /api/development/jobs/{job_id}/retry | admin。失敗ジョブをpendingに戻し実行情報を初期化。対象不在/無効404、failed以外409 |
 | GET | /api/development/strength-materials/schema | admin。強み解析入力 `StrengthAnalysisMaterials` のJSON Schema |
 | GET | /api/development/jobs/{job_id} | admin。ジョブ情報・materials・result、存在すればcontext（進捗）。強み材料はv1へ検証・整形。不正な保存済み材料/未対応版は409 |
@@ -601,6 +613,8 @@ ProposalAgentResultはtrace/title/body/messageForMember/rationale/estimateMinute
 ジョブ種別は`strength`（強み）・`proposal`（再生成）・`proposal_initial`（自動初回課題案）。保存状態は`pending/completed/superseded/failed`。`processing`は有効な取得権があるpending、`lastError`のあるpendingは再試行待ちを示す。待ち時間と復旧は [ワーカー仕様](ai-worker.md) を参照。認証済み講師以外に全体キュー・原文・失敗再試行APIを公開しない。
 
 明示設定したopenaiモードで、日報提出・課題回答・講師コメントの保存後に非同期登録する。初回案は本人の日報か講師コメントがある場合に作成し、確認待ちの重複と日本時間で同日の生成成功後の追加を防ぐ。失敗で提出内容を取り消さない。強みと再生成にはサーバーがprovider/model/promptVersionを記録する。既存の講師専用取込APIも引き続き利用できる。
+
+ollamaモードでは同じ入力契機から強みジョブをローカルで処理する。強み結果の `trace.provider` は `ollama`。長い資料は同じジョブの中で分割・統合し、各区間の結果は公開しない。再試行中の `model_changed` は処理中にローカルモデルの実体が更新されたことを示す。講師による確認・承認と、本人に公開する候補の条件は共通。[設定と検証例](local-llm-strengths.md)
 
 
 ## OJTの引用付き回答（2026-09-29）

@@ -13,7 +13,8 @@ import { useReportForm } from "./useReportForm";
 import { ReportHistoryTable } from "./ReportHistoryTable";
 import { ReportHistoryDetail } from "./ReportHistoryDetail";
 import { ReportDraftList } from "./ReportDraftList";
-import type { ReportHistoryItem } from "../../lib/types";
+import type { ReportHistoryItem, ReportHistorySummary } from "../../lib/types";
+import { useResource } from "../../lib/useResource";
 import { KPT_SECTIONS } from "../../lib/kptSections";
 
 export function ReportPage() {
@@ -33,7 +34,12 @@ export function ReportPage() {
     setFeedback,
     submitting,
     submit,
-    history,
+    historyPage,
+    historyError,
+    historyPageNumber,
+    showOlderHistory,
+    showNewerHistory,
+    reloadHistory,
     drafts,
     draftDate,
     fetchDrafts,
@@ -45,7 +51,7 @@ export function ReportPage() {
     discardAutosave,
   } = useReportForm(user?.id ?? 0);
 
-  const [selectedItem, setSelectedItem] = useState<ReportHistoryItem | null>(null);
+  const [selectedItem, setSelectedItem] = useState<ReportHistorySummary | null>(null);
   const [draftListOpen, setDraftListOpen] = useState(false);
 
   // !NOTE: RequireAuthが未ログイン中はこのページ自体を描画しないため、通常は必ずuserが
@@ -230,12 +236,30 @@ export function ReportPage() {
           <div style={{ fontWeight: 800, fontSize: 15, color: "var(--color-text)", marginBottom: 12 }}>
             これまでの日報
           </div>
-          <ReportHistoryTable items={history} onSelect={setSelectedItem} />
+          {historyError ? (
+            <Alert severity="error" action={<Button variant="secondary" onClick={() => void reloadHistory()}>再試行</Button>}>
+              日報の履歴を読み込めませんでした。
+            </Alert>
+          ) : null}
+          {historyPage ? (
+            <ReportHistoryTable items={historyPage.history} onSelect={setSelectedItem} />
+          ) : !historyError && <div role="status">履歴を読み込み中…</div>}
+          {(historyPageNumber > 1 || historyPage?.nextBeforeId != null) && (
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mt: 1, alignItems: "center" }}>
+              <Button variant="secondary" disabled={submitting || historyPageNumber === 1} onClick={showNewerHistory}>
+                新しい日報
+              </Button>
+              <span aria-live="polite">{historyPageNumber}ページ目</span>
+              <Button variant="secondary" disabled={submitting || historyPage?.nextBeforeId == null} onClick={showOlderHistory}>
+                古い日報
+              </Button>
+            </Box>
+          )}
         </div>
       </div>
 
       <Dialog open={selectedItem !== null} onClose={() => setSelectedItem(null)} title={selectedItem?.date}>
-        {selectedItem ? <ReportHistoryDetail item={selectedItem} /> : null}
+        {selectedItem ? <HistoryDetail key={selectedItem.id} reportId={selectedItem.id} /> : null}
       </Dialog>
 
       <Dialog open={draftListOpen} onClose={() => setDraftListOpen(false)} title="保存した下書き">
@@ -250,4 +274,16 @@ export function ReportPage() {
       </Dialog>
     </PageContainer>
   );
+}
+
+function HistoryDetail({ reportId }: { reportId: number }) {
+  const { data, error, reload } = useResource<ReportHistoryItem>(`/api/report/history/${reportId}`);
+  if (error) {
+    return (
+      <Alert severity="error" action={<Button variant="secondary" onClick={() => void reload()}>再試行</Button>}>
+        日報の本文を読み込めませんでした。
+      </Alert>
+    );
+  }
+  return data ? <ReportHistoryDetail item={data} /> : <div role="status">本文を読み込み中…</div>;
 }

@@ -4,13 +4,15 @@ import hashlib
 import json
 import time
 
+from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.data.account_data import now_iso
 from caliboo_api.data.assignment_data import fetch_visible_assignment_statuses
 from caliboo_api.extension_models import (
-    AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthInterpretation,
+    AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthCheckpoint,
+    StrengthInterpretation,
 )
 from caliboo_api.models import AssignmentSubmission, Report
 from caliboo_api.services.strength_materials import normalize_strength_materials
@@ -69,10 +71,13 @@ def enqueue_strength(session: Session, user_id: int) -> AgentJob | None:
                             for status in ("not_submitted", "submitted", "reviewed")}}
     job = create_job(session, user_id, "strength", snapshot, context)
     # !NOTE: 古い材料で後から返ってきた解析が最新の結果を上書きしないようにする。
-    session.query(AgentJob).filter(
-        AgentJob.user_id == user_id, AgentJob.kind == "strength", AgentJob.id < job.id,
-        AgentJob.status.in_(["pending", "failed"]),
-    ).update({"status": "superseded"}, synchronize_session=False)
+    older = (AgentJob.user_id == user_id, AgentJob.kind == "strength", AgentJob.id < job.id,
+             AgentJob.status.in_(["pending", "failed"]))
+    session.query(StrengthCheckpoint).filter(StrengthCheckpoint.job_id.in_(
+        select(AgentJob.id).where(*older)),
+    ).delete(synchronize_session=False)
+    session.query(AgentJob).filter(*older).update(
+        {"status": "superseded"}, synchronize_session=False)
     session.commit()
     return job
 

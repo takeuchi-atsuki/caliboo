@@ -8,7 +8,7 @@ from caliboo_api.data.ojt_configuration import (
     configuration_view, create_department, update_configuration,
 )
 from caliboo_api.data.ojt_history import (
-    append_message, escalation_view, messages_for, thread_for,
+    append_message, escalation_view, messages_for, recent_messages_for, thread_for,
 )
 from caliboo_api.db import get_session
 from caliboo_api.extension_models import OjtConfiguration, OjtThread
@@ -30,7 +30,7 @@ from caliboo_api.schemas.ojt import (
     OjtConfigurationView,
     OjtDepartmentCreate,
 )
-from caliboo_api.services.grounded_ojt import build_grounded_reply
+from caliboo_api.services.grounded_ojt import CHAT_HISTORY_LIMIT, build_grounded_reply
 from caliboo_api.services.llm import LLMError
 
 router = APIRouter(prefix="/api/ojt", tags=["ojt"])
@@ -99,7 +99,7 @@ def post_chat(payload: OjtChatRequest, user: User = Depends(get_current_user),
         raise HTTPException(status_code=404, detail=f"department not found: {payload.deptId}")
     thread = thread_for(session, user.id, payload.deptId)
     config = session.get(OjtConfiguration, payload.deptId)
-    history = messages_for(session, thread)[-12:]
+    history = recent_messages_for(session, thread, CHAT_HISTORY_LIMIT)
     knowledge = get_knowledge(payload.deptId)
     thread_id, user_id = thread.id, user.id
     revision, guidance = config.revision, config.reply_guidance

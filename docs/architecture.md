@@ -1,5 +1,7 @@
 # Caliboo アーキテクチャ概要
 
+資格勉強を独立アプリExaで試す構成では、共通ナビとホームは資格・科目を指定したリンクを表示し、演習結果をCalibooのバックエンドや強み解析に送る経路は設けない。[Exaとの試験連携](screens/study.md)
+
 !NOTE: パスワード再設定は既存の`users`に列を増やさず、追加の`password_resets`・`password_reset_attempts`テーブルで管理する。既存SQLiteには`create_all()`で新テーブルだけを追加でき、旧DBを破壊しない。コードの平文は保存せず、管理者への発行レスポンスだけで返す。詳細は[ログイン画面仕様](screens/login.md)を参照。
 
 !NOTE: 課題ワークスペースのJavaScript実行はブラウザ内のsandbox iframeとWorkerで完結する。iframeには`allow-scripts`だけを付け、不透明なオリジン・`connect-src 'none'`のCSPでアプリの認証情報と通信先を分離する。実行ごとにiframeを生成し、2秒または出力上限で破棄する。詳細は[課題演習画面仕様](screens/assignment.md#課題ワークスペースissue-24)を参照。
@@ -11,6 +13,8 @@
 !NOTE: 課題演習画面(`/assignments`、`docs/screens/assignment.md`)はデザインカンプ由来ではなく、後から追加した7画面目。
 
 ## 全体構成
+
+日報画面は提出済み履歴を `(user_id, status, date, id)` のインデックスでページ単位に読み込み、選択された日報の本文を個別に取得する。OJTの回答生成では `(thread_id, id)` のインデックスで直近の会話を読み込む。起動時に既存DBにもこれらのインデックスを追加する。
 
 ```
 frontend/  React + TypeScript + Vite（画面）
@@ -199,6 +203,8 @@ OJTの共通処理（本人×部署の会話保存、講師への明示相談と
 `agent_job_contexts`に課題進捗のスナップショット、`agent_job_executions`に試行回数・期限付き取得権・再試行時刻・エラーコードを保存する。既存DBへテーブルを追加し、既存の材料形式と手動取込を維持する。強みの進捗は重複判定に含め、達成の引用材料とは分離する。
 
 `main.lifespan`が明示設定時だけ`services/ai_worker.py`を起動し、停止時は進行中の処理を待つ。`data/job_execution.py`が条件付きUPDATEで取得権を確保し、`services/job_inference.py`は取得済みスナップショットだけをモデルへ渡す。推論中はDBトランザクションを開かず、保存直前の取得権とジョブ状態を同じトランザクション内で検証する。期限切れ・別処理済み・対象無効化の結果は公開しない。
+
+Ollamaモードでは強み解析ジョブだけを取得する。長い資料では、区間ごとの観測と原文参照を最大4組ずつ統合する。SQLiteの追加テーブル `strength_checkpoints` は不変のジョブID、モデルのダイジェスト、プロンプト・段階・入力に基づくハッシュをキーに検証済みの結果を保持する。推論を再開しても講師確認待ちへの保存はジョブ単位で1回に限る。[ローカル強み解析の実行と検証](local-llm-strengths.md)
 
 詳細な状態、タイミング、運用手順は [生成AIワーカー](ai-worker.md) を参照。
 

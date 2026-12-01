@@ -88,7 +88,7 @@ export function readAutosave(userId: number): ReportAutosave | null {
 export function writeAutosave(content: ReportAutosaveContent, userId: number): void {
   try {
     if (!hasContent(content)) {
-      window.localStorage.removeItem(STORAGE_KEY);
+      clearAutosave(userId);
       return;
     }
     const entry: ReportAutosave = { ...content, savedAt: new Date().toISOString(), userId };
@@ -98,8 +98,13 @@ export function writeAutosave(content: ReportAutosaveContent, userId: number): v
   }
 }
 
-export function clearAutosave(): void {
+export function clearAutosave(userId?: number): void {
   try {
+    // !NOTE: 別タブでアカウントが切り替わっても、古いフォームの後処理で新しい下書きを消さない。
+    if (userId !== undefined) {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw === null || parseAutosave(raw)?.userId !== userId) return;
+    }
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     // 消去できない環境では何もしない

@@ -17,15 +17,13 @@ class Evidence(BaseModel):
 SkillCode = Literal["DBAD", "DTAN", "PROG", "DOCM", "TEST", "RLMT"]
 
 
-class CandidateInput(BaseModel):
+class CandidateDescription(BaseModel):
     label: Text
     skillCode: SkillCode
     kind: StrengthKind = "ability"
     summary: InterpretationText = ""
     scopeNote: InterpretationText = ""
     confidence: int = Field(ge=0, le=100)
-    evidence: list[Evidence] = Field(min_length=1, max_length=10)
-    growthAction: Text
 
     @model_validator(mode="after")
     def require_work_style_interpretation(self) -> Self:
@@ -34,14 +32,23 @@ class CandidateInput(BaseModel):
         return self
 
 
+class CandidateInput(CandidateDescription):
+    evidence: list[Evidence] = Field(min_length=1, max_length=10)
+    growthAction: Text
+
+
 class AgentTrace(BaseModel):
     provider: Literal["codex_agent", "openai"]
     model: Text
     promptVersion: Text
 
 
+class StrengthTrace(AgentTrace):
+    provider: Literal["codex_agent", "openai", "ollama"]
+
+
 class StrengthResult(BaseModel):
-    trace: AgentTrace
+    trace: StrengthTrace
     candidates: list[CandidateInput] = Field(max_length=10)
     notes: Text
 

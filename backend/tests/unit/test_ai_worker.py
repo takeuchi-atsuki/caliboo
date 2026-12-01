@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 from caliboo_api.data.agent_jobs import create_job, enqueue_strength
 from caliboo_api.data import job_execution as queue
 from caliboo_api.data.proposal_extensions import auto_propose, today_jst
-from caliboo_api.db import bootstrap_db, session_scope
+from caliboo_api.db import bootstrap_db, init_engine, session_scope
 from caliboo_api.extension_models import (
     AccountState, AgentJob, AgentJobExecution, ProposalAutomation, StrengthCandidate,
+    StrengthCheckpoint,
 )
 from caliboo_api.main import app
 from caliboo_api.models import Assignment, AssignmentProposal, AssignmentSubmission
@@ -44,6 +45,9 @@ def candidate_batch(materials, **changes):
 
 def fake_strength(instructions, inputs, output_type, config):
     assert "進捗" in instructions
+    assert "資格勉強は自己研鑽のため強み解析の対象外" in instructions
+    assert "その行動だけを引用" in instructions
+    assert "資格勉強しか根拠がない場合は候補を空" in instructions
     assert "user_id" not in inputs
     return candidate_batch(inputs["materials"])
 
@@ -106,16 +110,141 @@ def test_disabled_member_is_not_claimed(user_ids):
         assert session.get(AgentJob, job_id).status == "pending"
 
 
-def test_strength_inference_saves_one_pending_candidate(user_ids, monkeypatch):
+@pytest.mark.parametrize("failure", ["provider_unavailable", "process_exit"])
+def test_local_strength_resumes_after_interruption_and_publishes_once(
+    user_ids, bootstrapped_db, monkeypatch, failure,
+):
     job_id = enqueue(user_ids["yuki"])
-    monkeypatch.setattr(llm, "generate_json", fake_strength)
-    assert ai_worker.process_next(CONFIG)
-    assert not ai_worker.process_next(CONFIG)
+    config = llm.LLMSettings("local-tag", timeout=1, provider="ollama")
+    now = [1000]
+    monkeypatch.setattr(queue.time, "time", lambda: now[0])
+    monkeypatch.setattr(ai_worker.ollama_context, "model_digest", lambda _: "digest-1")
+    generated = []
+
+    def simulate_pipeline(instructions, snapshot, context, config, *, checkpoints):
+        for key in ("map-1", "map-2", "reduce"):
+            if checkpoints.read(key) is not None:
+                continue
+            if key == "reduce" and "reduce" not in generated:
+                generated.append(key)
+                if failure == "process_exit":
+                    raise SystemExit(99)
+                raise llm.LLMError(failure)
+            now[0] += 20
+            # 2つ目の抽出中には最初の取得期限(32秒)を過ぎている。
+            assert queue.claim_next(32) is None
+            generated.append(key)
+            checkpoints.write(key, {"summary": key})
+        batch = candidate_batch(snapshot)
+        return StrengthResult(trace=dict(provider="ollama", model=config.model, promptVersion="v"),
+                              **batch.model_dump())
+
+    monkeypatch.setattr(job_inference.local_strength, "generate", simulate_pipeline)
+    if failure == "process_exit":
+        with pytest.raises(SystemExit):
+            ai_worker.process_next(config)
+        assert get_state(job_id) == ("pending", 1, None)
+    else:
+        assert ai_worker.process_next(config)
+        assert get_state(job_id) == ("pending", 1, failure)
+    with session_scope() as session:
+        assert session.query(StrengthCandidate).filter_by(job_id=job_id).count() == 0
+        assert session.get(AgentJob, job_id).result is None
+        assert session.query(StrengthCheckpoint).filter_by(job_id=job_id).count() == 2
+    now[0] += 33
+    init_engine(bootstrapped_db)
+    bootstrap_db()
+    assert ai_worker.process_next(config)
+    assert not ai_worker.process_next(config)
+    assert generated == ["map-1", "map-2", "reduce", "reduce"]
+    with session_scope() as session:
+        assert session.get(AgentJob, job_id).status == "completed"
+        assert session.query(StrengthCandidate).filter_by(job_id=job_id).one().status == "pending"
+        assert session.query(StrengthCheckpoint).filter_by(job_id=job_id).count() == 0
+
+
+def test_checkpoint_model_identity_and_expired_lease(user_ids, monkeypatch):
+    job_id = enqueue(user_ids["yuki"])
+    now = [1000]
+    digest = ["digest-1"]
+    monkeypatch.setattr(queue.time, "time", lambda: now[0])
+    first = queue.claim_next(30)
+    old = queue.StrengthCheckpoints(first, 30, lambda: digest[0])
+    old.write("chunk", {"value": "old-model"})
+    digest[0] = "digest-2"
+    with pytest.raises(queue.ModelChanged):
+        old.write("other-chunk", {"value": "mixed-model"})
+    digest[0] = "digest-1"
+    now[0] += 30
+    queue.record_failure(first, "late-failure")
+    assert get_state(job_id) == ("pending", 1, None)
+    with pytest.raises(queue.LostClaim):
+        old.read("chunk")
+    second = queue.claim_next(30)
+    with pytest.raises(queue.LostClaim):
+        old.write("other-chunk", {})
+    fresh = queue.StrengthCheckpoints(second, 30, lambda: "digest-2")
+    assert fresh.read("chunk") is None
+    fresh.write("chunk", {"value": "new-model"})
+    assert fresh.read("chunk") == {"value": "new-model"}
+    with session_scope() as session:
+        assert session.get(StrengthCheckpoint, (job_id, "digest-1", "chunk")).payload == {
+            "value": "old-model"}
+        assert session.query(StrengthCheckpoint).filter_by(job_id=job_id).count() == 2
+
+
+def test_new_snapshot_discards_checkpoints_and_fences_old_writer(user_ids):
+    user_id = user_ids["yuki"]
+    old_id = enqueue(user_id)
+    old = queue.StrengthCheckpoints(queue.claim_next(30), 30, lambda: "digest")
+    old.write("same-request", {"value": "old-snapshot"})
+    with session_scope() as session:
+        session.add(Assignment(title="追加", body="練習", created_at="2026-09-29"))
+        session.commit()
+    new_id = enqueue(user_id)
+    assert new_id != old_id
+    with pytest.raises(queue.LostClaim):
+        old.write("next-request", {})
+    new = queue.StrengthCheckpoints(queue.claim_next(30), 30, lambda: "digest")
+    assert new.read("same-request") is None
+    with session_scope() as session:
+        assert session.get(AgentJob, old_id).status == "superseded"
+        assert session.query(StrengthCheckpoint).filter_by(job_id=old_id).count() == 0
+
+
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+def test_strength_inference_saves_one_pending_candidate(user_ids, monkeypatch, provider):
+    config = llm.LLMSettings("test-model", provider=provider)
+    if provider == "ollama":
+        proposal_id = basic_job(user_ids["yuki"], "proposal")
+        monkeypatch.setattr(ai_worker.ollama_context, "model_digest", lambda _: "digest-1")
+    job_id = enqueue(user_ids["yuki"])
+
+    def respond(instructions, inputs, output_type, config):
+        if config.provider == "openai":
+            return fake_strength(instructions, inputs, output_type, config)
+        if output_type.__name__.endswith("Observations"):
+            refs = [passage["ref"] for source in inputs["sources"]
+                    for passage in source["passages"]
+                    if source["evidenceEligible"] and not passage.get("contextOnly")]
+            return output_type(evidenceRefs=refs[:1], contextRefs=[])
+        ref = next(source["passages"][0]["ref"] for source in inputs["sources"]
+                   if source["evidenceEligible"])
+        return output_type(candidates=[dict(
+            label="確認する力", skillCode="TEST", confidence=70, summary="照合できた。",
+            scopeNote="対象の提出資料に限る。", growthAction="結果を共有する。", evidenceRefs=[ref],
+        )], notes="確認待ち")
+
+    monkeypatch.setattr(llm, "generate_json", respond)
+    assert ai_worker.process_next(config)
+    assert not ai_worker.process_next(config)
     bootstrap_db()
     with session_scope() as session:
         job = session.get(AgentJob, job_id)
         assert job.status == "completed"
-        assert job.result["trace"]["provider"] == "openai"
+        assert job.result["trace"]["provider"] == provider
+        if provider == "ollama":
+            assert session.get(AgentJob, proposal_id).status == "pending"
         assert job.result["trace"]["model"] == "test-model"
         rows = session.query(StrengthCandidate).filter_by(job_id=job_id).all()
         assert len(rows) == 1 and rows[0].status == "pending"
@@ -231,22 +360,23 @@ def test_worker_loop_recovers_unexpected_errors_and_stops(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_lifespan_starts_configured_worker_and_waits_for_stop(tmp_path, monkeypatch):
-    monkeypatch.setenv("CALIBOO_AI_PROVIDER", "openai")
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+def test_lifespan_starts_configured_worker_and_waits_for_stop(tmp_path, monkeypatch, provider):
+    monkeypatch.setenv("CALIBOO_AI_PROVIDER", provider)
     monkeypatch.setenv("CALIBOO_AI_MODEL", "test-model")
     monkeypatch.setenv("OPENAI_API_KEY", "test-secret")
     monkeypatch.setenv("CALIBOO_SQLITE_PATH", str(tmp_path / "lifecycle.db"))
     states = []
 
     async def run(stop, config):
-        states.append(config.model)
+        states.append((config.model, config.provider))
         await stop.wait()
         states.append("stopped")
 
     monkeypatch.setattr(ai_worker, "run_worker", run)
     with TestClient(app):
-        assert states == ["test-model"]
-    assert states == ["test-model", "stopped"]
+        assert states == [("test-model", provider)]
+    assert states == [("test-model", provider), "stopped"]
 
 
 @pytest.mark.parametrize("kind,materials,code", [

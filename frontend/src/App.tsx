@@ -9,6 +9,8 @@ import { OjtThreePanePage } from "./features/ojt/OjtThreePanePage";
 import { OjtSettingsPage } from "./features/ojt/OjtSettingsPage";
 import { QuizPage } from "./features/study/QuizPage";
 import { StudyChatPage } from "./features/study/StudyChatPage";
+import { ExaLaunchPage } from "./features/study/ExaLaunchPage";
+import { getExaPilot } from "./features/study/exaPilot";
 import { AssignmentListPage } from "./features/assignment/AssignmentListPage";
 import { AssignmentDetailPage } from "./features/assignment/AssignmentDetailPage";
 import { AssignmentProposalPage } from "./features/assignment/AssignmentProposalPage";
@@ -25,6 +27,7 @@ import { AgentJobsPage } from "./features/admin/AgentJobsPage";
 import { DevelopmentPage } from "./features/development/DevelopmentPage";
 
 export default function App() {
+  const exa = getExaPilot();
   return (
     <ThemeModeProvider>
       <CssBaseline />
@@ -46,8 +49,8 @@ export default function App() {
               <Route path="/report" element={<ReportPage />} />
               <Route path="/ojt" element={<OjtChatPage />} />
               <Route path="/ojt/panel" element={<OjtThreePanePage />} />
-              <Route path="/study" element={<QuizPage />} />
-              <Route path="/study/chat" element={<StudyChatPage />} />
+              <Route path="/study" element={exa.enabled ? <ExaLaunchPage href={exa.href} /> : <QuizPage />} />
+              <Route path="/study/chat" element={exa.enabled ? <ExaLaunchPage href={exa.href} /> : <StudyChatPage />} />
               <Route path="/assignments" element={<AssignmentListPage />} />
               <Route path="/assignments/proposals/:proposalId" element={<AssignmentProposalPage />} />
               <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />

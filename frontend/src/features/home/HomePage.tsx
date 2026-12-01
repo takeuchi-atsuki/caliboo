@@ -8,11 +8,13 @@ import { PageContainer } from "../../components/layout/PageContainer";
 import { PhosphorIcon } from "../../components/icon/PhosphorIcon";
 import { useHomeSummary } from "./useHomeSummary";
 import { summarizeStrength } from "./strengthSummary";
+import { getExaPilot } from "../study/exaPilot";
 
 const panelSx = { borderRadius: "var(--radius-lg)", border: "1px solid var(--color-border-soft)", boxShadow: "var(--shadow-card)", bgcolor: "var(--color-panel)" };
 
 export function HomePage() {
   const { summary, error } = useHomeSummary();
+  const exa = getExaPilot();
 
   return (
     <PageContainer>
@@ -82,21 +84,23 @@ export function HomePage() {
             <Box component="section" aria-labelledby="shortcuts-title">
               <Typography id="shortcuts-title" component="h2" variant="h2" sx={{ mb: 2 }}>今日は何をしよう？</Typography>
               <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 2 }}>
-                {summary.shortcuts.map((shortcut) => <ShortcutCard key={shortcut.to} {...shortcut} />)}
+                {summary.shortcuts.map((shortcut) => shortcut.to === "/study" && exa.enabled
+                  ? <ShortcutCard key={shortcut.to} {...shortcut} title="Exaで資格勉強" description="基本情報の科目Aを練習" to={exa.href ?? "/study"} />
+                  : <ShortcutCard key={shortcut.to} {...shortcut} />)}
               </Box>
             </Box>
 
             <Box component="section" aria-labelledby="progress-title" sx={{ ...panelSx, p: { xs: 3, md: 3.5 }, display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { xs: "stretch", md: "center" }, gap: 2.5 }}>
               <Box sx={{ display: "flex", flex: 1, alignItems: "center", gap: { xs: 2, md: 3 }, minWidth: 0 }}>
-                <Box role="progressbar" aria-labelledby="progress-title" aria-valuenow={summary.certification.achievementPercent} aria-valuemin={0} aria-valuemax={100} sx={{ flexShrink: 0 }}>
+                {!exa.enabled && <Box role="progressbar" aria-labelledby="progress-title" aria-valuenow={summary.certification.achievementPercent} aria-valuemin={0} aria-valuemax={100} sx={{ flexShrink: 0 }}>
                   <DonutProgress percent={summary.certification.achievementPercent} size={88} color="var(--color-green-400)" trackColor="var(--color-green-100)" label={`${summary.certification.achievementPercent}%`} subLabel="達成率" />
-                </Box>
+                </Box>}
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography id="progress-title" component="h2" sx={{ fontSize: { xs: 16, md: 18 }, fontWeight: 700 }}>{summary.certification.name}の学習度</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>自分のペースで、少しずつ積み重ねよう。</Typography>
+                  <Typography id="progress-title" component="h2" sx={{ fontSize: { xs: 16, md: 18 }, fontWeight: 700 }}>{exa.enabled ? "自己研鑽のための資格勉強" : `${summary.certification.name}の学習度`}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{exa.enabled ? "学習記録はExaに保存され、強み解析の対象外です。" : "自分のペースで、少しずつ積み重ねよう。"}</Typography>
                 </Box>
               </Box>
-              <Button component={Link} to="/study" endIcon={<PhosphorIcon name="ph ph-arrow-right" size={18} />} sx={{ flexShrink: 0, alignSelf: { xs: "stretch", sm: "flex-start", md: "center" } }}>学習を続ける</Button>
+              <Button component={Link} to={exa.href ?? "/study"} rel="noreferrer" endIcon={<PhosphorIcon name="ph ph-arrow-right" size={18} />} sx={{ flexShrink: 0, alignSelf: { xs: "stretch", sm: "flex-start", md: "center" } }}>{exa.enabled ? "Exaで科目Aを練習" : "学習を続ける"}</Button>
             </Box>
           </>
         )}

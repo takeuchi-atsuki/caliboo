@@ -26,13 +26,22 @@ def append_message(session: Session, thread: OjtThread, role: str, text: str,
                      references=references or [], created_at=now_iso())
     session.add(row)
     session.flush()
-    return ChatMessage(id=f"ojt-{row.id}", role=role, text=text, references=row.references)
+    return _chat_message(row)
+
+
+def _chat_message(row: OjtMessage) -> ChatMessage:
+    return ChatMessage(id=f"ojt-{row.id}", role=row.role, text=row.text, references=row.references)
 
 
 def messages_for(session: Session, thread: OjtThread) -> list[ChatMessage]:
-    return [ChatMessage(id=f"ojt-{row.id}", role=row.role, text=row.text,
-                        references=row.references) for row in session.query(OjtMessage).filter_by(
-                            thread_id=thread.id).order_by(OjtMessage.id)]
+    rows = session.query(OjtMessage).filter_by(thread_id=thread.id).order_by(OjtMessage.id)
+    return [_chat_message(row) for row in rows]
+
+
+def recent_messages_for(session: Session, thread: OjtThread, limit: int) -> list[ChatMessage]:
+    newest_first = (session.query(OjtMessage).filter_by(thread_id=thread.id)
+                    .order_by(OjtMessage.id.desc()).limit(limit).all())
+    return [_chat_message(row) for row in reversed(newest_first)]
 
 
 def escalation_view(session: Session, thread: OjtThread) -> dict:

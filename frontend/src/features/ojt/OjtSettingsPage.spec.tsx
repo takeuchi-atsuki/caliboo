@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(useAuth).mockReturnValue({
     user: { id: 1, displayName: "講師", loginId: "sensei", role: "admin" },
-    status: "authenticated", loggedOutByUser: false, login: vi.fn(), logout: vi.fn(),
+    status: "authenticated", loggedOutByUser: false, logoutStatus: "idle", login: vi.fn(), logout: vi.fn(), sessionRevoked: vi.fn(),
   });
   stored = { id: "dev", name: "開発課", icon: "ph ph-code", color: "#d6ebff", welcomeMessage: "案内",
     quickAsks: ["規約は？"], replyGuidance: "", knowledge: [{ title: "規約", description: "命名規則" }], revision: 1 };

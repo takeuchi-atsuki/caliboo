@@ -9,6 +9,7 @@ import type { AssignmentDetail, CurrentUser } from "../../lib/types";
 vi.mock("../../lib/apiClient", () => ({
   apiClient: { get: vi.fn(), post: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  setExpectedUserId: vi.fn(),
 }));
 
 const member: CurrentUser = { id: 42, loginId: "test-member", displayName: "テスト新入社員", role: "member" };

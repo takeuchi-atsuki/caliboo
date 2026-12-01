@@ -18,6 +18,10 @@ def get_current_user(request: Request, session: Session = Depends(get_session)) 
     user = get_user_for_token(session, token) if token else None
     if user is None:
         raise HTTPException(status_code=401, detail="not authenticated")
+    # !NOTE: タブ間の通知より先にCookieが切り替わっても、旧画面の操作を別人に紐づけない。
+    expected_user_id = request.headers.get("X-Caliboo-User-Id")
+    if expected_user_id is not None and expected_user_id != str(user.id):
+        raise HTTPException(status_code=412, detail="signed-in user changed")
     return user
 
 

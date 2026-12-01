@@ -3,7 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useReportForm } from "./useReportForm";
 import { apiClient } from "../../lib/apiClient";
-import type { ReportDraftItem, ReportHistoryItem } from "../../lib/types";
+import type { ReportDraftItem, ReportHistorySummary } from "../../lib/types";
 
 vi.mock("../../lib/apiClient", () => ({
   apiClient: {
@@ -20,14 +20,12 @@ const TODAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const USER_ID = 1;
 const OTHER_USER_ID = 2;
 
-const historyItem: ReportHistoryItem = {
+const historyItem: ReportHistorySummary = {
+  id: 24,
   date: "2026-09-10",
-  keep: "keep-history",
-  problem: "problem-history",
-  try: "try-history",
   mood: ["happy"],
-  moodComment: "history-comment",
 };
+const olderHistoryItem: ReportHistorySummary = { id: 1, date: "2026-09-01", mood: [] };
 
 const draftItem: ReportDraftItem = {
   id: 1,
@@ -42,8 +40,11 @@ const draftItem: ReportDraftItem = {
 
 function setupApiMocks() {
   mockedApiClient.get.mockImplementation(async (path: string) => {
-    if (path === "/api/report/history") {
-      return { history: [historyItem] };
+    if (path === "/api/report/history/page") {
+      return { history: [historyItem], nextBeforeId: historyItem.id };
+    }
+    if (path === "/api/report/history/page?beforeId=24") {
+      return { history: [olderHistoryItem], nextBeforeId: null };
     }
     if (path === "/api/report/drafts") {
       return { drafts: [draftItem] };
@@ -65,14 +66,47 @@ describe("useReportForm", () => {
     vi.useRealTimers();
   });
 
-  it("マウント時にapiClient.getが/api/report/historyで呼ばれ、historyにセットされる", async () => {
+  it("マウント時に日報履歴の先頭ページだけを取得する", async () => {
     const { result } = renderHook(() => useReportForm(USER_ID));
 
     await act(async () => {});
 
-    expect(mockedApiClient.get).toHaveBeenCalledWith("/api/report/history");
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/api/report/history/page");
     expect(mockedApiClient.get).not.toHaveBeenCalledWith("/api/report/drafts");
-    expect(result.current.history).toEqual([historyItem]);
+    expect(result.current.historyPage?.history).toEqual([historyItem]);
+  });
+
+  it("古い日報と新しい日報をページ単位で切り替える", async () => {
+    const { result } = renderHook(() => useReportForm(USER_ID));
+    await act(async () => {});
+    await act(async () => result.current.showOlderHistory());
+    expect(result.current.historyPage?.history).toEqual([olderHistoryItem]);
+    expect(result.current.historyPageNumber).toBe(2);
+    await act(async () => result.current.showOlderHistory());
+    expect(result.current.historyPageNumber).toBe(2);
+    await act(async () => result.current.showNewerHistory());
+    expect(result.current.historyPage?.history).toEqual([historyItem]);
+    expect(result.current.historyPageNumber).toBe(1);
+  });
+
+  it("古い履歴の閲覧中に日報を提出すると先頭ページに戻る", async () => {
+    const { result } = renderHook(() => useReportForm(USER_ID));
+    await act(async () => {});
+    await act(async () => result.current.showOlderHistory());
+    await act(async () => { await result.current.submit("submitted"); });
+    expect(result.current.historyPageNumber).toBe(1);
+    expect(result.current.historyPage?.history).toEqual([historyItem]);
+  });
+
+  it("履歴の再取得に失敗しても、提出成功を表示して再取得をやり直せる", async () => {
+    const { result } = renderHook(() => useReportForm(USER_ID));
+    await act(async () => {});
+    mockedApiClient.get.mockRejectedValueOnce(new Error("network error"));
+    await act(async () => { await result.current.submit("submitted"); });
+    expect(result.current.feedback?.severity).toBe("success");
+    expect(result.current.historyError).toBeTruthy();
+    await act(async () => result.current.reloadHistory());
+    expect(result.current.historyError).toBeNull();
   });
 
   it("fetchDraftsを呼ぶと、apiClient.getが/api/report/draftsで呼ばれ、draftsにセットされる", async () => {
@@ -109,8 +143,9 @@ describe("useReportForm", () => {
     });
 
     expect(mockedApiClient.post).toHaveBeenCalledTimes(1);
-    const [path, payload] = mockedApiClient.post.mock.calls[0];
+    const [path, payload, ownerUserId] = mockedApiClient.post.mock.calls[0];
     expect(path).toBe("/api/report");
+    expect(ownerUserId).toBe(USER_ID);
     expect(payload).toMatchObject({
       keep: "keep-value",
       problem: "problem-value",
@@ -123,7 +158,7 @@ describe("useReportForm", () => {
 
     expect(result.current.feedback).toEqual({ severity: "success", message: "下書きを保存しました。" });
     expect(mockedApiClient.get).toHaveBeenCalledWith("/api/report/drafts");
-    expect(mockedApiClient.get).not.toHaveBeenCalledWith("/api/report/history");
+    expect(mockedApiClient.get).not.toHaveBeenCalledWith("/api/report/history/page");
   });
 
   it("submit('submitted')成功時、feedbackが提出成功メッセージになり、historyが再取得され、draftDateがnullにリセットされる", async () => {
@@ -142,7 +177,8 @@ describe("useReportForm", () => {
     });
 
     expect(result.current.feedback).toEqual({ severity: "success", message: "提出しました！（rpt_20260911_1）" });
-    expect(mockedApiClient.get).toHaveBeenCalledWith("/api/report/history");
+    expect(mockedApiClient.post.mock.calls[0][2]).toBe(USER_ID);
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/api/report/history/page");
     expect(result.current.draftDate).toBeNull();
   });
 

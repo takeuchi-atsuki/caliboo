@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 
 import { apiClient } from "../../lib/apiClient";
+import { useResource } from "../../lib/useResource";
 import type {
   Mood,
   ReportDraftItem,
   ReportDraftListResponse,
-  ReportHistoryItem,
-  ReportHistoryResponse,
+  ReportHistoryPage,
   ReportRequest,
   ReportResponse,
   ReportStatus,
@@ -16,6 +16,7 @@ import { clearAutosave, readAutosave, writeAutosave, type ReportAutosave } from 
 const today = () => new Date().toISOString().slice(0, 10);
 
 const FEEDBACK_AUTO_HIDE_MS = 5000;
+const HISTORY_PATH = "/api/report/history/page";
 
 export interface ReportFormFeedback {
   severity: "success" | "error";
@@ -30,7 +31,11 @@ export function useReportForm(userId: number) {
   const [moodComment, setMoodComment] = useState("");
   const [feedback, setFeedback] = useState<ReportFormFeedback | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [history, setHistory] = useState<ReportHistoryItem[]>([]);
+  const [historyCursors, setHistoryCursors] = useState<(number | null)[]>([null]);
+  const beforeId = historyCursors[historyCursors.length - 1];
+  const historyPath = beforeId === null ? HISTORY_PATH : `${HISTORY_PATH}?beforeId=${beforeId}`;
+  const { data: historyPage, error: historyError, reload: reloadHistory } =
+    useResource<ReportHistoryPage>(historyPath);
   const [drafts, setDrafts] = useState<ReportDraftItem[]>([]);
   const [draftDate, setDraftDate] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<ReportAutosave | null>(() =>
@@ -39,19 +44,18 @@ export function useReportForm(userId: number) {
   // ユーザーが編集を始めてから自動保存する。初期表示の空フォームで前回の入力内容を上書きしないため
   const [autosaveEnabled, setAutosaveEnabled] = useState(false);
 
-  const fetchHistory = async () => {
-    const data = await apiClient.get<ReportHistoryResponse>("/api/report/history");
-    setHistory(data.history);
+  const showOlderHistory = () => {
+    if (historyPage?.nextBeforeId != null) {
+      setHistoryCursors([...historyCursors, historyPage.nextBeforeId]);
+    }
   };
+
+  const showNewerHistory = () => setHistoryCursors((cursors) => cursors.slice(0, -1));
 
   const fetchDrafts = async () => {
     const data = await apiClient.get<ReportDraftListResponse>("/api/report/drafts");
     setDrafts(data.drafts);
   };
-
-  useEffect(() => {
-    fetchHistory();
-  }, []);
 
   useEffect(() => {
     if (!autosaveEnabled || pendingRestore) return;
@@ -75,7 +79,7 @@ export function useReportForm(userId: number) {
   // ただし復元確認中は、利用者が選ぶ前の再読み込みで前回の入力を失わないよう消去しない(docs/screens/report.md参照)
   const finishEditing = () => {
     setAutosaveEnabled(false);
-    if (!pendingRestore) clearAutosave();
+    if (!pendingRestore) clearAutosave(userId);
   };
 
   const restoreAutosave = () => {
@@ -92,7 +96,7 @@ export function useReportForm(userId: number) {
   };
 
   const discardAutosave = () => {
-    clearAutosave();
+    clearAutosave(userId);
     setPendingRestore(null);
   };
 
@@ -139,13 +143,16 @@ export function useReportForm(userId: number) {
         moodComment,
         status,
       };
-      const result = await apiClient.post<ReportResponse>("/api/report", payload);
+      // !NOTE: タブの認証が更新されても、書きかけの本文の所有者は作成時の利用者のまま。
+      const result = await apiClient.post<ReportResponse>("/api/report", payload, userId);
       setFeedback({
         severity: "success",
         message: status === "submitted" ? `提出しました！（${result.id}）` : "下書きを保存しました。",
       });
       if (status === "submitted") {
-        await fetchHistory();
+        // !NOTE: 履歴の取得に失敗しても、保存済みの提出を失敗として扱わない。
+        if (beforeId === null) void reloadHistory();
+        else setHistoryCursors([null]);
         setDraftDate(null);
         finishEditing();
       } else {
@@ -181,7 +188,12 @@ export function useReportForm(userId: number) {
     setFeedback,
     submitting,
     submit,
-    history,
+    historyPage,
+    historyError,
+    historyPageNumber: historyCursors.length,
+    showOlderHistory,
+    showNewerHistory,
+    reloadHistory,
     drafts,
     draftDate,
     fetchDrafts,
