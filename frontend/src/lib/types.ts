@@ -128,8 +128,15 @@ export interface ReportHistoryItem {
   moodComment: string;
 }
 
-export interface ReportHistoryResponse {
-  history: ReportHistoryItem[];
+export interface ReportHistorySummary {
+  id: number;
+  date: string;
+  mood: Mood[];
+}
+
+export interface ReportHistoryPage {
+  history: ReportHistorySummary[];
+  nextBeforeId: number | null;
 }
 
 export interface ReportDraftItem {

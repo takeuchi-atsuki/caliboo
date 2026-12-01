@@ -16,6 +16,7 @@ export function ReadOnlyAnswer({ text }: { text: string }) {
     <div
       style={{
         whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere",
         border: "1.5px solid var(--color-border)",
         background: "var(--color-bg)",
         borderRadius: 13,

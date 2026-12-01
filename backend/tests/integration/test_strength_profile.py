@@ -1,8 +1,16 @@
 """承認済み観点: 強み解釈の保存、本人表示、旧形式と種類別置換。"""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
+import pytest
+
 from caliboo_api.db import session_scope
-from caliboo_api.extension_models import StrengthCandidate, StrengthInterpretation
+from caliboo_api.extension_models import (
+    AgentJobExecution, StrengthCandidate, StrengthCheckpoint, StrengthInterpretation,
+)
 from caliboo_api.models import Report, User
+from caliboo_api.services import ai_worker, job_inference, llm
 
 TRACE = dict(provider="codex_agent", model="test", promptVersion="profile-test")
 
@@ -39,6 +47,58 @@ def decide(admin_client, row, **overrides):
                 growthAction=row["growthAction"])
     body.update(overrides)
     return admin_client.post(f"/api/development/strengths/{row['id']}/decision", json=body)
+
+
+@pytest.mark.parametrize("change", ["import", "new_report"])
+def test_manual_retry_fences_worker_after_change(client, admin_client, monkeypatch, change):
+    user_id = client.get("/api/auth/me").json()["id"]
+    submit_report(client, "2026-09-29", "境界値を確認した。")
+    job_id, sources = job_and_sources(admin_client, user_id)
+    job_path = f"/api/development/jobs/{job_id}"
+    source_id = next(key for key, row in sources.items() if row["evidenceEligible"])
+    config = llm.LLMSettings("local-tag", provider="ollama")
+    monkeypatch.setattr(ai_worker.ollama_context, "model_digest", lambda _: "digest")
+    resumed, changed = Event(), Event()
+
+    def simulate_pipeline(instructions, snapshot, context, config, *, checkpoints):
+        if checkpoints.read("chunk") is None:
+            checkpoints.write("chunk", {"valid": True})
+            raise llm.LLMError("incomplete_output")
+        resumed.set()
+        assert changed.wait(10)
+        checkpoints.write("second-chunk", {"valid": True})
+        raise AssertionError("取得権を失ったワーカーが区間を保存した")
+
+    monkeypatch.setattr(job_inference.local_strength, "generate", simulate_pipeline)
+    assert ai_worker.process_next(config)
+    job = admin_client.get(job_path).json()
+    assert job["status"] == "failed" and job["result"] is None
+    assert "checkpoints" not in job
+    assert client.get("/api/development/strengths").json()["candidates"] == []
+    assert admin_client.post(job_path + "/retry").status_code == 200
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        attempt = pool.submit(ai_worker.process_next, config)
+        try:
+            assert resumed.wait(10)
+            if change == "import":
+                row = candidate("ability", sources, [source_id])
+                assert import_result(admin_client, job_id, [row]).status_code == 200
+            else:
+                submit_report(client, "2026-09-30", "追加された項目を検証した。")
+        finally:
+            changed.set()
+        assert attempt.result(timeout=10)
+    job = admin_client.get(job_path).json()
+    with session_scope() as session:
+        assert session.query(StrengthCheckpoint).filter_by(job_id=job_id).count() == 0
+        candidates = session.query(StrengthCandidate).filter_by(job_id=job_id)
+        if change == "import":
+            assert job["result"]["trace"] == TRACE and candidates.one().status == "pending"
+            execution = session.get(AgentJobExecution, job_id)
+            assert execution.lease_token is None and execution.last_error is None
+        else:
+            assert job["status"] == "superseded" and job["result"] is None
+            assert candidates.count() == 0
 
 
 def test_profile_approval_edit_and_kind_specific_replacement(client, admin_client):

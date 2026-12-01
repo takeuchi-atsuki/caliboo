@@ -39,6 +39,17 @@ class ReportHistoryResponse(BaseModel):
     history: list[ReportHistoryItem]
 
 
+class ReportHistorySummary(BaseModel):
+    id: int
+    date: str
+    mood: list[Mood]
+
+
+class ReportHistoryPage(BaseModel):
+    history: list[ReportHistorySummary]
+    nextBeforeId: int | None
+
+
 class ReportDraftItem(BaseModel):
     id: int
     date: str

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "./AuthProvider";
@@ -14,7 +14,7 @@ import { useAuth } from "./AuthProvider";
  *        セッション切れ(401)の場合は同じ利用者が再ログインする想定なので、元の画面へ戻す。
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status, loggedOutByUser } = useAuth();
+  const { status, user, loggedOutByUser } = useAuth();
   const location = useLocation();
 
   if (status === "loading") {
@@ -25,5 +25,5 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to="/login" state={loggedOutByUser ? undefined : { from: location }} replace />;
   }
 
-  return <>{children}</>;
+  return <Fragment key={user?.id}>{children}</Fragment>;
 }

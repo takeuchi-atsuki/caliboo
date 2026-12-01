@@ -9,7 +9,22 @@ describe("隔離されたJavaScript実行ランナー", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+  });
+
+  it("randomUUIDが利用できないHTTP環境でもコードを実行できる", async () => {
+    const getRandomValues = crypto.getRandomValues.bind(crypto);
+    vi.stubGlobal("crypto", { getRandomValues });
+    const pending = runJavaScript("print('hello')");
+    const frame = document.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    send(frame, { type: "ready" });
+    const request = post.mock.calls[0][0] as { id: string };
+    expect(request.id).toMatch(/^[0-9a-f]{32}$/);
+    send(frame, { type: "output", id: request.id, value: "hello" });
+    send(frame, { type: "done", id: request.id });
+    expect(await pending).toEqual({ output: ["hello"], timedOut: false });
   });
 
   it("不透明オリジンと通信禁止CSPのframeだけで実行し、完了時に破棄する", async () => {

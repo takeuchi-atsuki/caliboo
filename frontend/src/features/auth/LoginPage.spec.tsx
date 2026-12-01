@@ -20,8 +20,10 @@ function authValue(status: "loading" | "authenticated" | "unauthenticated") {
     status,
     user: status === "authenticated" ? member : null,
     loggedOutByUser: false,
+    logoutStatus: "idle" as const,
     login: vi.fn(),
     logout: vi.fn(),
+    sessionRevoked: vi.fn(),
   };
 }
 

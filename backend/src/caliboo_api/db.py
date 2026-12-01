@@ -13,6 +13,7 @@ from typing import Generator, Iterator
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateIndex
 
 from caliboo_api.auth.password import hash_password
 from caliboo_api.data.account_data import initialize_extensions
@@ -24,6 +25,7 @@ from caliboo_api.data.seed import (
     study_seed,
     user_seed,
 )
+from caliboo_api.extension_models import OjtMessage
 from caliboo_api.models import (
     Assignment,
     AssignmentSubmission,
@@ -299,6 +301,10 @@ def bootstrap_db() -> None:
 
     with session_scope() as session:
         _check_schema_compatibility(session)
+        # !NOTE: create_all は既存テーブルへ後から定義した履歴検索用の索引を追加しない。
+        for table in (OjtMessage.__table__, Report.__table__):
+            for index in table.indexes:
+                session.execute(CreateIndex(index, if_not_exists=True))
 
         if session.query(Department).first() is not None:
             initialize_extensions(session)

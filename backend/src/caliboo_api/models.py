@@ -5,6 +5,7 @@
 
 from sqlalchemy import JSON, Column, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.schema import Index as SchemaIndex
 
 Base = declarative_base()
 
@@ -294,7 +295,10 @@ class Report(Base):
     """
 
     __tablename__ = "reports"
-    __table_args__ = {"sqlite_autoincrement": True}
+    __table_args__ = (
+        SchemaIndex("ix_reports_history", "user_id", "status", "date", "id"),
+        {"sqlite_autoincrement": True},
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)

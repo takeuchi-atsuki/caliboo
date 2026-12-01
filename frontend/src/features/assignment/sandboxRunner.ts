@@ -55,7 +55,10 @@ export function runJavaScript(code: string): Promise<RunResult> {
     frame.setAttribute("sandbox", "allow-scripts");
     frame.setAttribute("aria-hidden", "true");
     frame.style.display = "none";
-    const id = crypto.randomUUID();
+    // !NOTE: randomUUIDはHTTPSまたはlocalhostでしか使えない。LAN内のHTTPからも
+    // 実行できるよう、安全な乱数を提供するgetRandomValuesで照合用IDを作る。
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
     const output: string[] = [];
     let finished = false;
     function finish(timedOut: boolean) {

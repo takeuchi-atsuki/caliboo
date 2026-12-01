@@ -29,7 +29,7 @@ function renderNav(path = "/home", streakDays?: number) {
   </MemoryRouter></ThemeProvider>);
 }
 function setUser(user: CurrentUser | null) {
-  vi.mocked(useAuth).mockReturnValue({ user, status: user ? "authenticated" : "unauthenticated", loggedOutByUser: false, login: vi.fn(), logout });
+  vi.mocked(useAuth).mockReturnValue({ user, status: user ? "authenticated" : "unauthenticated", loggedOutByUser: false, logoutStatus: "idle", login: vi.fn(), logout, sessionRevoked: vi.fn() });
 }
 
 beforeEach(() => {
@@ -39,7 +39,30 @@ beforeEach(() => {
   vi.mocked(useMediaQuery).mockReturnValue(false);
 });
 
+it("Exaを有効にするとデスクトップとモバイルの資格勉強リンクが同じ科目を開く", () => {
+  vi.stubEnv("VITE_EXA_URL", "http://127.0.0.1:4174");
+  try {
+    renderNav();
+    for (const label of ["メインナビゲーション", "モバイルナビゲーション"]) {
+      expect(within(screen.getByLabelText(label)).getByRole("link", { name: "Exa 資格勉強" }))
+        .toHaveAttribute("href", "http://127.0.0.1:4174/?subject=A");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe("共通ナビゲーション (docs/ui-refresh.md)", () => {
+  it("ログアウトが失敗すると未完了を知らせ、同じボタンから再試行できる", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useAuth).mockReturnValue({ ...useAuth(), logoutStatus: "error" });
+    renderNav();
+    const button = screen.getByRole("button", { name: "ログアウト" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("ログアウトの完了を確認できませんでした");
+    await user.click(button);
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
   it("公式ロゴを装飾画像として1つのホームリンクに置き、キーボードで遷移できる", async () => {
     const user = userEvent.setup();
     renderNav("/assignments/42");

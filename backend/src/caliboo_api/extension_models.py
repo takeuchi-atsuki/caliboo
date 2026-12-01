@@ -1,6 +1,6 @@
 """既存DBを破壊せず追加する運用テーブル。"""
 
-from sqlalchemy import JSON, Boolean, Column, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, String, UniqueConstraint
 
 from caliboo_api.models import Base
 
@@ -101,6 +101,7 @@ class OjtThread(Base):
 
 class OjtMessage(Base):
     __tablename__ = "ojt_messages"
+    __table_args__ = (Index("ix_ojt_messages_thread_id_id", "thread_id", "id"),)
     id = Column(Integer, primary_key=True)
     thread_id = Column(Integer, ForeignKey("ojt_threads.id"), nullable=False)
     role = Column(String, nullable=False)
@@ -151,6 +152,16 @@ class AgentJobExecution(Base):
     leased_until = Column(Integer, nullable=False, default=0)
     next_attempt_at = Column(Integer, nullable=False, default=0)
     last_error = Column(String, nullable=True)
+
+
+class StrengthCheckpoint(Base):
+    """ジョブの資料とモデル・区間が一致する、検証済みの途中結果。"""
+
+    __tablename__ = "strength_checkpoints"
+    job_id = Column(Integer, ForeignKey("agent_jobs.id"), primary_key=True)
+    model_digest = Column(String, primary_key=True)
+    step_key = Column(String, primary_key=True)
+    payload = Column(JSON, nullable=False)
 
 
 class StrengthInterpretation(Base):

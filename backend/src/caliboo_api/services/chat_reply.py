@@ -16,7 +16,7 @@ class StudyAnswer(BaseModel):
 
 
 def build_study_reply(payload: StudyChatRequest) -> ChatMessage:
-    if llm.provider_name() == "manual":
+    if llm.provider_name() != "openai":
         if payload.question is not None:
             text = (f"「{payload.question.text[:400]}」の考え方を整理しましょう。"
                     "問われている用語と条件に線を引き、各選択肢がその条件に合う理由を挙げてみてください。"

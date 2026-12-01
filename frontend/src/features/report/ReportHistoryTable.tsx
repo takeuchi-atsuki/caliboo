@@ -8,11 +8,11 @@ import TableCell from "@mui/material/TableCell";
 import Box from "@mui/material/Box";
 
 import { MOOD_OPTIONS } from "../../lib/moodOptions";
-import type { ReportHistoryItem } from "../../lib/types";
+import type { ReportHistorySummary } from "../../lib/types";
 
 export interface ReportHistoryTableProps {
-  items: ReportHistoryItem[];
-  onSelect: (item: ReportHistoryItem) => void;
+  items: ReportHistorySummary[];
+  onSelect: (item: ReportHistorySummary) => void;
 }
 
 const headerCellSx = {
@@ -55,8 +55,8 @@ export function ReportHistoryTable({ items, onSelect }: ReportHistoryTableProps)
           </TableRow>
         </TableHead>
         <TableBody>
-          {items.map((item, index) => (
-            <ReportHistoryRow key={`${item.date}-${index}`} item={item} onSelect={onSelect} />
+          {items.map((item) => (
+            <ReportHistoryRow key={item.id} item={item} onSelect={onSelect} />
           ))}
         </TableBody>
       </Table>
@@ -65,8 +65,8 @@ export function ReportHistoryTable({ items, onSelect }: ReportHistoryTableProps)
 }
 
 interface ReportHistoryRowProps {
-  item: ReportHistoryItem;
-  onSelect: (item: ReportHistoryItem) => void;
+  item: ReportHistorySummary;
+  onSelect: (item: ReportHistorySummary) => void;
 }
 
 /**

@@ -21,7 +21,7 @@ const mockedUseAuth = vi.mocked(useAuth);
 afterEach(() => vi.clearAllMocks());
 
 it("確認欄が一致したときだけ再設定し、成功を表示する", async () => {
-  mockedUseAuth.mockReturnValue({ logout: vi.fn() } as unknown as ReturnType<typeof useAuth>);
+  mockedUseAuth.mockReturnValue({ sessionRevoked: vi.fn() } as unknown as ReturnType<typeof useAuth>);
   mockedPost.mockResolvedValue(undefined);
   render(<MemoryRouter><PasswordPage mode="reset" /></MemoryRouter>);
   fireEvent.change(screen.getByRole("textbox", { name: "ログインID" }), { target: { value: "yuki" } });
@@ -40,15 +40,16 @@ it("確認欄が一致したときだけ再設定し、成功を表示する", a
 });
 
 it("本人の変更後にログアウトする", async () => {
-  const logout = vi.fn().mockResolvedValue(undefined);
-  mockedUseAuth.mockReturnValue({ logout } as unknown as ReturnType<typeof useAuth>);
+  const sessionRevoked = vi.fn();
+  mockedUseAuth.mockReturnValue({ sessionRevoked } as unknown as ReturnType<typeof useAuth>);
   mockedPost.mockResolvedValue(undefined);
   render(<MemoryRouter><PasswordPage mode="change" /></MemoryRouter>);
   fireEvent.change(screen.getByLabelText(/現在のパスワード/), { target: { value: "caliboo-yuki" } });
   fireEvent.change(screen.getAllByLabelText(/新しいパスワード/)[0], { target: { value: "new-password-123" } });
   fireEvent.change(screen.getAllByLabelText(/新しいパスワード/)[1], { target: { value: "new-password-123" } });
   fireEvent.click(screen.getByRole("button", { name: "更新する" }));
-  await waitFor(() => expect(logout).toHaveBeenCalled());
+  await waitFor(() => expect(sessionRevoked).toHaveBeenCalled());
+  expect(mockedPost).toHaveBeenCalledTimes(1);
   expect(mockedPost).toHaveBeenCalledWith("/api/auth/change-password", {
     currentPassword: "caliboo-yuki", newPassword: "new-password-123",
   });

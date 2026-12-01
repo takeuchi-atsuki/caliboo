@@ -114,6 +114,21 @@ def test_me_without_login_returns_401(anonymous_client):
     assert response.json() == {"detail": "not authenticated"}
 
 
+@pytest.mark.parametrize("status", ["draft", "submitted"])
+def test_report_save_requires_same_account_as_open_tab(client, status):
+    current_user_id = client.get("/api/auth/me").json()["id"]
+    payload = {"date": "2026-07-17", "keep": "自分の日報", "problem": "",
+               "try": "", "status": status}
+    response = client.post("/api/report", json=payload,
+                           headers={"X-Caliboo-User-Id": str(current_user_id + 1)})
+    assert response.status_code == 412
+    assert client.get("/api/report/drafts").json()["drafts"] == []
+    assert client.get("/api/report/history").json()["history"] == []
+    response = client.post("/api/report", json=payload,
+                           headers={"X-Caliboo-User-Id": str(current_user_id)})
+    assert response.status_code == 200
+
+
 # --- logout ---
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { AppBar, Avatar, Box, ButtonBase, Drawer, IconButton, List, ListItemButton, Toolbar, Typography, useMediaQuery } from "@mui/material";
+import { Alert, AppBar, Avatar, Box, ButtonBase, Drawer, IconButton, List, ListItemButton, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 
 import wordmarkUrl from "../../assets/brand/caliboo-wordmark.svg";
@@ -10,6 +10,7 @@ import { StreakBadge } from "../badge/StreakBadge";
 import { PhosphorIcon } from "../icon/PhosphorIcon";
 import { useThemeMode } from "../theme/ThemeModeProvider";
 import { ROLE_LABEL, useAuth } from "../auth/AuthProvider";
+import { getExaPilot } from "../../features/study/exaPilot";
 
 const NAV_ITEMS = [
   { label: "ホーム", to: "/home", icon: "ph ph-house" },
@@ -20,7 +21,6 @@ const NAV_ITEMS = [
   { label: "OJT", to: "/ojt", icon: "ph ph-chats-circle" },
   { label: "パスワード変更", to: "/password/change", icon: "ph ph-key" },
 ];
-const MOBILE_ITEMS = NAV_ITEMS.filter((item) => ["/home", "/report", "/assignments", "/study"].includes(item.to));
 const ADMIN_ITEMS = [
   { label: "ユーザー", to: "/admin/users", icon: "ph ph-users" },
   { label: "相談", to: "/admin/ojt", icon: "ph ph-chat-circle-dots" },
@@ -40,7 +40,7 @@ export function TopNav({ streakDays }: TopNavProps) {
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const { mode, toggleMode } = useThemeMode();
-  const { user, logout } = useAuth();
+  const { user, logout, logoutStatus } = useAuth();
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up("lg"));
   const active = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
@@ -51,8 +51,12 @@ export function TopNav({ streakDays }: TopNavProps) {
 
   if (!user) return null;
 
-  const navItems = user.role === "admin" ? [...NAV_ITEMS, ...ADMIN_ITEMS] : NAV_ITEMS;
-  const moreActive = !MOBILE_ITEMS.some((item) => active(item.to));
+  const exa = getExaPilot();
+  const commonItems = NAV_ITEMS.map((item) => item.to === "/study" && exa.enabled
+    ? { ...item, label: "Exa 資格勉強", to: exa.href ?? "/study" } : item);
+  const navItems = user.role === "admin" ? [...commonItems, ...ADMIN_ITEMS] : commonItems;
+  const mobileItems = commonItems.filter((item) => ["/home", "/report", "/assignments", exa.href ?? "/study"].includes(item.to));
+  const moreActive = !mobileItems.some((item) => active(item.to));
 
   return (
     <>
@@ -104,11 +108,14 @@ export function TopNav({ streakDays }: TopNavProps) {
                 <Typography noWrap sx={{ color: "text.secondary", fontSize: 11 }}>{ROLE_LABEL[user.role]}</Typography>
               </Box>
             </Box>
-            <IconButton onClick={() => void logout()} aria-label="ログアウト" sx={{ color: "var(--color-text-sub2)" }}>
+            <IconButton disabled={logoutStatus === "pending"} onClick={() => void logout()} aria-label="ログアウト" sx={{ color: "var(--color-text-sub2)" }}>
               <PhosphorIcon name="ph ph-sign-out" size={21} />
             </IconButton>
           </Box>
         </Toolbar>
+        {logoutStatus === "error" && (
+          <Alert severity="error">ログアウトの完了を確認できませんでした。接続を確認し、もう一度ログアウトしてください。</Alert>
+        )}
         <Box component="nav" aria-label="メインナビゲーション" sx={{ display: { xs: "none", lg: "flex" }, width: "100%", maxWidth: 1440, mx: "auto", px: 5, pb: 1.25, gap: 0.75 }}>
           {navItems.map((item) => (
             <ButtonBase component={Link} to={item.to} key={item.to} aria-current={active(item.to) ? "page" : undefined}
@@ -120,7 +127,7 @@ export function TopNav({ streakDays }: TopNavProps) {
       </AppBar>
 
       <Box component="nav" aria-label="モバイルナビゲーション" sx={{ display: { xs: "grid", sm: "none" }, gridTemplateColumns: "repeat(5, minmax(0, 1fr))", position: "fixed", bottom: 0, left: 0, right: 0, zIndex: theme.zIndex.appBar, bgcolor: "var(--color-nav)", backdropFilter: "blur(20px)", borderTop: "1px solid var(--color-border)", px: 1, pt: 0.5, pb: "calc(4px + env(safe-area-inset-bottom, 0px))" }}>
-        {MOBILE_ITEMS.map((item) => (
+        {mobileItems.map((item) => (
           <ButtonBase component={Link} key={item.to} to={item.to} aria-current={active(item.to) ? "page" : undefined}
             sx={{ minHeight: 56, gap: 0.5, flexDirection: "column", fontSize: 10, fontWeight: 700, borderRadius: "14px", color: active(item.to) ? "var(--color-green-500)" : "var(--color-text-sub2)", bgcolor: active(item.to) ? "var(--color-green-100)" : "transparent" }}>
             <PhosphorIcon name={item.icon} size={22} />{item.label}

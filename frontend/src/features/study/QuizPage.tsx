@@ -272,6 +272,10 @@ export function QuizPage() {
                     cursor: answered ? "default" : "pointer",
                     background: style.bg,
                     border: `1.5px solid ${style.border}`,
+                    "&:has(input:focus-visible)": {
+                      outline: "3px solid var(--color-action)",
+                      outlineOffset: "3px",
+                    },
                     "& .MuiFormControlLabel-label": { flex: 1, color: "inherit" },
                     "&.Mui-disabled": { cursor: "default", opacity: 1 },
                   }}

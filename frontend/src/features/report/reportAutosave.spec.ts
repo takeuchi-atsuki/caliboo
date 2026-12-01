@@ -62,6 +62,14 @@ describe("reportAutosave", () => {
     expect(readAutosave(USER_ID)).toBeNull();
   });
 
+  it("別の利用者の自動保存はフォームの消去処理では消えない", () => {
+    writeAutosave(content, OTHER_USER_ID);
+    clearAutosave(USER_ID);
+    writeAutosave({ ...content, keep: "", mood: [] }, USER_ID);
+
+    expect(readAutosave(OTHER_USER_ID)).toMatchObject({ ...content, userId: OTHER_USER_ID });
+  });
+
   it("保存者と異なるユーザーIDでreadAutosaveすると、復元候補は出ずに保存値が消去される(別ユーザーのログイン対策)", () => {
     writeAutosave(content, USER_ID);
 

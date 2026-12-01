@@ -19,7 +19,7 @@ function authValue(
   user: CurrentUser | null = null,
   loggedOutByUser = false,
 ) {
-  return { status, user, loggedOutByUser, login: vi.fn(), logout: vi.fn() };
+  return { status, user, loggedOutByUser, logoutStatus: "idle" as const, login: vi.fn(), logout: vi.fn(), sessionRevoked: vi.fn() };
 }
 
 function FromLocationProbe() {

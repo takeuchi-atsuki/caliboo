@@ -8,7 +8,7 @@ import { PageContainer } from "../../components/layout/PageContainer";
 import { apiClient, ApiError } from "../../lib/apiClient";
 
 export function PasswordPage({ mode }: { mode: "change" | "reset" }) {
-  const { logout } = useAuth();
+  const { sessionRevoked } = useAuth();
   const [loginId, setLoginId] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [resetCode, setResetCode] = useState("");
@@ -35,7 +35,7 @@ export function PasswordPage({ mode }: { mode: "change" | "reset" }) {
       setResetCode("");
       setNewPassword("");
       setConfirmPassword("");
-      if (!isReset) await logout();
+      sessionRevoked();
     } catch (error) {
       setMessage(error instanceof ApiError && error.status === 429
         ? "試行回数が多すぎます。最大15分待ってからお試しください。"

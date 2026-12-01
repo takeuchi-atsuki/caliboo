@@ -10,8 +10,8 @@ from caliboo_api.data.account_data import is_active, now_iso
 from caliboo_api.data.agent_jobs import candidate_kind, candidate_view, enqueue_strength, job_view
 from caliboo_api.db import get_session
 from caliboo_api.extension_models import (
-    AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthEvaluation,
-    StrengthInterpretation,
+    AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthCheckpoint,
+    StrengthEvaluation, StrengthInterpretation,
 )
 from caliboo_api.models import User
 from caliboo_api.schemas.agent_jobs import EvaluationInput, StrengthDecision, StrengthResult
@@ -180,6 +180,10 @@ def complete_strength_result(job_id: int, payload: StrengthResult, session: Sess
             candidate_id=row.id, kind=candidate.kind, summary=candidate.summary,
             scope_note=candidate.scopeNote,
         ))
+    session.query(StrengthCheckpoint).filter_by(job_id=job_id).delete(synchronize_session=False)
+    session.query(AgentJobExecution).filter_by(job_id=job_id).update(dict(
+        lease_token=None, leased_until=0, next_attempt_at=0, last_error=None,
+    ), synchronize_session=False)
     session.commit()
     return {"imported": len(payload.candidates)}
 

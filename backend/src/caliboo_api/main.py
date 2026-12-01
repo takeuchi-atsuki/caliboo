@@ -46,7 +46,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     bootstrap_db()
     stop = asyncio.Event()
     task = None
-    if llm.provider_name() == "openai":
+    if llm.provider_name() != "manual":
         task = asyncio.create_task(ai_worker.run_worker(stop, llm.settings()))
     try:
         yield

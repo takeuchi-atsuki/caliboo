@@ -33,6 +33,12 @@ it("自動処理の待機・実行中・再試行待ちを識別し、更新を�
   expect(screen.getByText("処理待ちはありません。")).toBeInTheDocument();
 });
 
+it("ローカルでは強みだけを自動解析することを案内する", async () => {
+  vi.mocked(apiClient.get).mockResolvedValue({ provider: "ollama", jobs: [] });
+  render(<AgentJobQueue enabled />);
+  await screen.findByText(/ローカルLLMで自動解析.*課題案の再生成は手動/);
+});
+
 it("失敗したジョブを再試行し、二重送信を防ぐ", async () => {
   vi.mocked(apiClient.get).mockResolvedValue({ provider: "openai", jobs: [
     { ...job, status: "failed", attempts: 3, lastError: "unknown" },

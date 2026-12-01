@@ -2,11 +2,20 @@
 
 from datetime import datetime, timezone
 
+from sqlalchemy import tuple_
 from sqlalchemy.orm import Session
 
 from caliboo_api.db import session_scope
 from caliboo_api.models import Report
-from caliboo_api.schemas.report import ReportDraftItem, ReportHistoryItem, ReportRequest
+from caliboo_api.schemas.report import (
+    ReportDraftItem,
+    ReportHistoryItem,
+    ReportHistoryPage,
+    ReportHistorySummary,
+    ReportRequest,
+)
+
+REPORT_HISTORY_PAGE_SIZE = 30
 
 
 def create_report(session: Session, user_id: int, payload: ReportRequest) -> Report:
@@ -40,17 +49,50 @@ def fetch_report_history(user_id: int) -> list[ReportHistoryItem]:
             .order_by(Report.date.desc(), Report.id.desc())
             .all()
         )
-        return [
-            ReportHistoryItem(
-                date=row.date,
-                keep=row.keep,
-                problem=row.problem,
-                try_=row.try_,
-                mood=row.mood or [],
-                moodComment=row.mood_comment,
-            )
-            for row in rows
+        return [_history_item(row) for row in rows]
+
+
+def fetch_report_history_page(user_id: int, before_id: int | None) -> ReportHistoryPage | None:
+    """本人の提出済み日報の概要を1ページ返す。カーソルも本人の日報に限定する。"""
+    with session_scope() as session:
+        query = session.query(Report.id, Report.date, Report.mood).filter(
+            Report.user_id == user_id, Report.status == "submitted"
+        )
+        if before_id is not None:
+            anchor = query.with_entities(Report.date).filter(Report.id == before_id).one_or_none()
+            if anchor is None:
+                return None
+            # !NOTE: 日付とIDを組にし、途中に新しい提出が追加されても既読の行を重複させない。
+            query = query.filter(tuple_(Report.date, Report.id) < (anchor.date, before_id))
+        rows = query.order_by(Report.date.desc(), Report.id.desc()).limit(
+            REPORT_HISTORY_PAGE_SIZE + 1
+        ).all()
+        history = [
+            ReportHistorySummary(id=row.id, date=row.date, mood=row.mood or [])
+            for row in rows[:REPORT_HISTORY_PAGE_SIZE]
         ]
+        next_id = history[-1].id if len(rows) > REPORT_HISTORY_PAGE_SIZE else None
+        return ReportHistoryPage(history=history, nextBeforeId=next_id)
+
+
+def fetch_report_history_detail(user_id: int, report_id: int) -> ReportHistoryItem | None:
+    """本人の提出済み日報1件の本文を返す。"""
+    with session_scope() as session:
+        row = session.query(Report).filter_by(
+            id=report_id, user_id=user_id, status="submitted"
+        ).one_or_none()
+        return _history_item(row) if row is not None else None
+
+
+def _history_item(row: Report) -> ReportHistoryItem:
+    return ReportHistoryItem(
+        date=row.date,
+        keep=row.keep,
+        problem=row.problem,
+        try_=row.try_,
+        mood=row.mood or [],
+        moodComment=row.mood_comment,
+    )
 
 
 def fetch_draft_list(user_id: int) -> list[ReportDraftItem]:
