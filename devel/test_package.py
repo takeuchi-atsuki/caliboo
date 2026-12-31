@@ -38,6 +38,10 @@ class DistributionTests(TestCase):
         verify(archive)
         with ZipFile(archive) as package:
             self.assertEqual(package.read("Caliboo/README.md"), b"README.md")
+            sql = package.getinfo("Caliboo/deploy/docker/init.sql")
+            self.assertEqual((sql.external_attr >> 16) & 0o777, 0o644)
+            script = package.getinfo("Caliboo/devel/caliboo.sh")
+            self.assertEqual((script.external_attr >> 16) & 0o777, 0o755)
         before = archive.read_bytes()
         (self.root / "backend/constraints.txt").unlink()
         with self.assertRaises(FileNotFoundError):
@@ -53,6 +57,16 @@ class DistributionTests(TestCase):
                     build(self.root)
                 self.assertEqual(list(archive.parent.iterdir()), [archive])
                 self.assertEqual(archive.read_bytes(), before)
+
+    def test_excluded_historical_logs_are_linked_to_the_published_version(self):
+        (self.root / "docs/database.md").write_text(
+            "![image](../devel/poc_takeuchi/trace/home_after.png)", encoding="utf-8",
+        )
+        with ZipFile(build(self.root)) as package:
+            content = package.read("Caliboo/docs/database.md").decode()
+            self.assertTrue(content.startswith("[image](https://github.com/"))
+            self.assertTrue(content.endswith("/devel/poc_takeuchi/trace/home_after.png)"))
+        self.assertIn("![image]", (self.root / "docs/database.md").read_text(encoding="utf-8"))
 
     def test_snapshot_includes_wal_keeps_source_and_refuses_overwrite(self):
         path = self.root / "original.db"

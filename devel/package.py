@@ -6,9 +6,11 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import posixpath
+import re
 import subprocess
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +99,33 @@ def files(root: Path) -> list[str]:
     return included
 
 
+def distribution_content(root: Path, name: str) -> bytes:
+    content = (root / name).read_bytes()
+    if not name.endswith(".md"):
+        return content
+    # 配布対象外の過去の証跡は、当時の公開リビジョンへのリンクにする。
+    history = ("https://github.com/takeuchi-atsuki/caliboo/blob/"
+               "118a87e4ab6a9f2f1d28c57ae0cc1306b9ce4c81/")
+
+    def trace(match: re.Match[str]) -> str:
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(name), match[2]))
+        if (target.startswith("devel/poc_takeuchi/") and "/trace/" in target
+                and target not in EXAMPLES):
+            return f"[{match[1]}]({history}{target})"
+        return match[0]
+
+    source = re.sub(r"!?\[([^\]]+)\]\(([^)\s]*trace/[^)\s]+)\)", trace, content.decode("utf-8"))
+    return source.encode("utf-8")
+
+
+def add_file(package: ZipFile, name: str, content: bytes) -> None:
+    # Windows から作った ZIP を macOS で展開しても、DB コンテナが init.sql を読める。
+    entry = ZipInfo("Caliboo/" + name)
+    entry.create_system = 3
+    entry.external_attr = (0o100755 if name.endswith(".sh") else 0o100644) << 16
+    package.writestr(entry, content, compress_type=ZIP_DEFLATED)
+
+
 def verify(archive: Path) -> None:
     with ZipFile(archive) as package:
         manifest = json.loads(package.read("Caliboo/" + MANIFEST))
@@ -122,10 +151,10 @@ def build(root: Path = ROOT) -> Path:
         hashes = {}
         with ZipFile(staging, "w", compression=ZIP_DEFLATED) as package:
             for name in paths:
-                content = (root / name).read_bytes()
+                content = distribution_content(root, name)
                 hashes[name] = hashlib.sha256(content).hexdigest()
-                package.writestr("Caliboo/" + name, content)
-            package.writestr("Caliboo/" + MANIFEST, json.dumps(hashes, indent=2) + "\n")
+                add_file(package, name, content)
+            add_file(package, MANIFEST, (json.dumps(hashes, indent=2) + "\n").encode("utf-8"))
         verify(staging)
         # !NOTE: 検査が完了した同一ファイルシステム上のZIPだけで前回の正常版を置換する。
         os.replace(staging, output)

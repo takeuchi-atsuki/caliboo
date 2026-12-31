@@ -23,7 +23,7 @@ cd backend && python3 -m pytest --disable-socket tests/unit/ --cov=caliboo_api -
 cd backend && python3 -m pytest --disable-socket tests/integration/
 ```
 
-!NOTE: テストはローカルの `caliboo_test` に限り、psycopg の libpq 経由で通信する。`backend/tests/conftest.py` がケースごとに一時スキーマを作成・破棄する。`--disable-socket` で Python の外部ソケットを禁止する。先にインストールガイドに従ってローカル DB を起動し接続設定を済ませる。外部APIを使う別のテストにはこの前提を流用しない。
+!NOTE: テストはローカルの `caliboo_test` に限り、psycopg の libpq 経由で通信する。`backend/tests/conftest.py` がケースごとに一時スキーマを作成・破棄する。`--disable-socket` で Python の外部接続を禁止する。Windows では asyncio のため 127.0.0.1 に限り許可する。先にインストールガイドに従ってローカル DB を起動し接続設定を済ませる。外部APIを使う別のテストにはこの前提を流用しない。
 
 ### frontend テスト(改修時は必ず再実行する)
 

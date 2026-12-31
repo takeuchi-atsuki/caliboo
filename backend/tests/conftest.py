@@ -1,6 +1,7 @@
 """単体・統合テスト共通のPostgreSQL隔離。各テストは実際のcommitを使える。"""
 
 from collections.abc import Iterator
+import sys
 
 import pytest
 from alembic import command
@@ -11,6 +12,15 @@ from caliboo_api import db
 from caliboo_api.main import app
 from caliboo_api.migrate import migration_config, migration_transaction
 from caliboo_api.testing import isolated_postgres, test_database_url
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    # !NOTE: Windows の asyncio は socketpair() を IPv4 ループバックで実装する。
+    # pytest-socket の許可先をそのアドレスに限定し、外部への connect は禁止したままにする。
+    if sys.platform == "win32":
+        for item in items:
+            if item.get_closest_marker("allow_hosts") is None:
+                item.add_marker(pytest.mark.allow_hosts(["127.0.0.1"]))
 
 
 def pytest_sessionstart() -> None:

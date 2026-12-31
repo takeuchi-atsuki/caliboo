@@ -39,7 +39,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
-# テストが実ネットワークへ出ないことを既定で担保する。
+# 外部への接続を遮断。Windows のイベントループのみ conftest.py でループバックを許可する。
 # --allow-unix-socket を併用するのは、FastAPIのTestClientが内部のイベントループ起動に
 # socketpair(AF_UNIX)を使うため。これを塞ぐとTestClientを使うテストが全て起動できなくなる。
 addopts = "--disable-socket --allow-unix-socket"
