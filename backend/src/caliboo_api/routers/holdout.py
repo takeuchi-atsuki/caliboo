@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.auth.deps import require_admin
@@ -111,8 +111,8 @@ def create_case(payload: CaseInput, admin: User = Depends(require_admin),
     inserted = session.execute(insert(Case).values(
         report_id=report.id, materials=materials, digest=digest,
         created_by=admin.id, created_at=now_iso(), status="labeling",
-    ).on_conflict_do_nothing()).rowcount
-    if not inserted:
+    ).on_conflict_do_nothing().returning(Case.id)).scalar_one_or_none()
+    if inserted is None:
         raise HTTPException(409, "report already registered")
     session.commit()
     return case_view(session, session.query(Case).filter_by(report_id=report.id).one(), admin.id)
@@ -135,7 +135,7 @@ def read_case(case_id: int, admin: User = Depends(require_admin),
 def label_case(case_id: int, payload: LabelInput, admin: User = Depends(require_admin),
                session: Session = Depends(get_session)) -> dict:
     get_case(session, case_id)
-    # !NOTE: SQLiteの書込ロックを先に取得し、同時ラベルや結果登録と順序を競合させない。
+    # !NOTE: 対象ケースの行ロックを先に取得し、同時ラベルや結果登録と順序を競合させない。
     locked = session.query(Case).filter_by(id=case_id, status="labeling").update(
         {"status": "labeling"}, synchronize_session=False)
     if not locked or session.query(Label).filter_by(case_id=case_id).count() >= 2:
@@ -186,15 +186,16 @@ def accept_result(case_id: int, payload: AcceptanceInput, admin: User = Depends(
 def summary(session: Session) -> dict:
     complete = []
     rows = session.query(Case).filter(Case.result.is_not(None)).order_by(Case.id.desc()).all()
-    trace = rows[0].result["trace"] if rows else None
+    first = rows[0].result if rows else None
+    trace = first["trace"] if first is not None else None
     for row in rows:
-        if row.result["trace"] != trace:
+        if row.result is None or row.result["trace"] != trace:
             continue
         labels = session.query(Label).filter_by(case_id=row.id).all()
         if len(labels) == 2 and all(label.accepted is not None for label in labels):
-            complete.append((row, labels))
-    votes = [(match_codes(label.skill_codes, row.result), label.accepted)
-             for row, labels in complete for label in labels]
+            complete.append((row.result, labels))
+    votes = [(match_codes(label.skill_codes, result), label.accepted is True)
+             for result, labels in complete for label in labels]
     agreement = sum(match != "none" for match, accepted in votes) / len(votes) if votes else 0
     acceptance = sum(accepted for match, accepted in votes) / len(votes) if votes else 0
     return dict(evaluatedJobs=len(complete), requiredJobs=20, requiredReviewers=2,

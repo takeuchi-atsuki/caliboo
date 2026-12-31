@@ -1,11 +1,14 @@
-"""標準ライブラリだけで独立した期待値とSQLite実測を照合する。"""
+"""独立した期待値とPostgreSQLの一時テーブルの実測を照合する。"""
 
 from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from pathlib import Path
+
+import psycopg
+
+from caliboo_api.testing import isolated_postgres
 
 
 ROOT = Path(__file__).resolve().parent
@@ -46,13 +49,9 @@ def read_queries() -> dict[str, str]:
     return queries
 
 
-def main() -> None:
-    connection = sqlite3.connect(":memory:")
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
-    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
-        raise AssertionError("外部キー制約が有効ではありません")
-
+def run(connection: psycopg.Connection) -> list[dict]:
+    with connection.transaction():
+        connection.execute((ROOT / "schema.sql").read_text(encoding="utf-8"))
     results = []
     for name, query in read_queries().items():
         actual = [list(row) for row in connection.execute(query).fetchall()]
@@ -61,49 +60,54 @@ def main() -> None:
                         "actual": actual, "passed": actual == expected,
                         "explanation": EXPLANATIONS[name]})
 
-    before = connection.execute("SELECT COUNT(*) FROM submissions").fetchone()[0]
+    before = next(connection.execute("SELECT COUNT(*) FROM submissions"))[0]
     constraint_error = None
     try:
-        connection.execute(
-            "INSERT INTO submissions VALUES (205, 10, 999, 50)"
-        )
-    except sqlite3.IntegrityError as error:
-        constraint_error = str(error)
-    after_constraint = connection.execute("SELECT COUNT(*) FROM submissions").fetchone()[0]
+        with connection.transaction():
+            connection.execute("INSERT INTO submissions VALUES (205, 10, 999, 50)")
+    except psycopg.errors.ForeignKeyViolation as error:
+        constraint_error = error.sqlstate
+    after_constraint = next(connection.execute("SELECT COUNT(*) FROM submissions"))[0]
     constraint_passed = (
-        constraint_error == "FOREIGN KEY constraint failed"
+        constraint_error == "23503"
         and before == after_constraint == 4
     )
     results.append({"question": "foreign_key", "expected":
-                    {"error": "FOREIGN KEY constraint failed", "count": 4},
+                    {"error": "23503", "count": 4},
                     "actual": {"error": constraint_error, "count": after_constraint},
                     "passed": constraint_passed,
                     "explanation": "存在しない利用者への提出は外部キー制約で拒否され、件数は変わらない。"})
 
-    connection.commit()
-    connection.execute("BEGIN")
-    connection.execute("INSERT INTO submissions VALUES (205, 10, 3, 60)")
-    during = connection.execute("SELECT COUNT(*) FROM submissions").fetchone()[0]
-    connection.rollback()
-    after_rollback = connection.execute("SELECT COUNT(*) FROM submissions").fetchone()[0]
-    restored = connection.execute(
+    with connection.transaction(force_rollback=True):
+        connection.execute("INSERT INTO submissions VALUES (205, 10, 3, 60)")
+        during = next(connection.execute("SELECT COUNT(*) FROM submissions"))[0]
+    after_rollback = next(connection.execute("SELECT COUNT(*) FROM submissions"))[0]
+    restored = next(connection.execute(
         "SELECT COUNT(*) FROM submissions WHERE id = 205"
-    ).fetchone()[0]
+    ))[0]
     results.append({"question": "rollback", "expected":
                     {"before": 4, "during": 5, "after": 4, "new_row": 0},
                     "actual": {"before": before, "during": during,
                                "after": after_rollback, "new_row": restored},
                     "passed": (before, during, after_rollback, restored) == (4, 5, 4, 0),
                     "explanation": "有効な追加をBEGIN内で実施後、ROLLBACKで件数と行を元に戻す。"})
-    connection.close()
+    return results
 
-    report = {"database": ":memory:", "sqlite_version": sqlite3.sqlite_version,
+
+def main() -> None:
+    with isolated_postgres(migrate=False) as url:
+        conninfo = url.set(drivername="postgresql").render_as_string(hide_password=False)
+        with psycopg.connect(conninfo, autocommit=True) as connection:
+            version = connection.info.server_version // 10000
+            results = run(connection)
+
+    report = {"database": "caliboo_test", "postgresql_major": version,
               "all_passed": all(item["passed"] for item in results),
               "results": results}
     (ROOT / "exercise-results.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    lines = ["# SQLite 演習結果", "", f"SQLite {sqlite3.sqlite_version} / メモリDB", ""]
+    lines = ["# PostgreSQL 演習結果", "", f"PostgreSQL {version} / 一時テーブル", ""]
     for item in results:
         lines.extend([f"## {item['question']}", "", item["explanation"], "",
                       "期待値:", "", "```json",

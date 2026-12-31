@@ -17,7 +17,7 @@ ORDER BY a.id, u.id;
 -- name: group_by
 -- COUNT(score) は NULL の点数を数えない。
 SELECT a.id AS assignment_id, COUNT(s.id) AS submissions,
-       COUNT(s.score) AS scored, AVG(s.score) AS average_score
+       COUNT(s.score) AS scored, AVG(s.score)::double precision AS average_score
 FROM assignments AS a
 LEFT JOIN submissions AS s ON s.assignment_id = a.id
 GROUP BY a.id

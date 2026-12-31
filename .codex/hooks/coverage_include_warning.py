@@ -26,7 +26,7 @@ def _relative_path(file_path: str, cwd: str) -> str | None:
     """`file_path`を`cwd`(リポジトリルート想定)からの相対パスへ変換する。
     `cwd`配下でない、またはパス解決に失敗した場合はNoneを返す。"""
     try:
-        return str(Path(file_path).resolve().relative_to(Path(cwd).resolve()))
+        return Path(file_path).resolve().relative_to(Path(cwd).resolve()).as_posix()
     except (OSError, ValueError):
         return None
 

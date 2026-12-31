@@ -25,7 +25,7 @@ class RegenerateRequest(BaseModel):
 def regenerate(proposal_id: int, payload: RegenerateRequest,
                _admin: User = Depends(require_admin),
                session: Session = Depends(get_session)) -> dict:
-    row = session.get(AssignmentProposal, proposal_id)
+    row = session.get(AssignmentProposal, proposal_id, with_for_update=True)
     if row is None:
         raise HTTPException(404, "proposal not found")
     if row.assignment_id is not None or row.decided_at is not None:
@@ -97,4 +97,7 @@ def complete_proposal_result(job_id: int, payload: ProposalAgentResult, session:
         session.rollback()
         raise HTTPException(409, "job is no longer pending")
     session.commit()
-    return get_proposal_detail(proposal_id).model_dump()
+    detail = get_proposal_detail(proposal_id)
+    if detail is None:
+        raise HTTPException(404, "proposal not found")
+    return detail.model_dump()

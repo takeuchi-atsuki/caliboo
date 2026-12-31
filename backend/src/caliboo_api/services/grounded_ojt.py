@@ -43,7 +43,7 @@ def search_knowledge(items: list[KnowledgeItem], question: str,
         if not item.description.strip():
             continue
         title, body = terms(item.title), terms(item.description)
-        score = 4 * len(current & title) + 2 * len(current & body)
+        score: float = 4 * len(current & title) + 2 * len(current & body)
         score += len(previous & title) + 0.5 * len(previous & body)
         if score:
             ranked.append((score, index, item))

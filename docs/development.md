@@ -2,30 +2,33 @@
 
 ## 開発・検証コマンド
 
-コマンドはリポジトリのルートで実行します。ローカル環境で`--venv`によるセットアップを行った場合は、検証前に仮想環境を有効にします。
-
-```bash
-source backend/.venv/bin/activate
-```
+[インストールガイド](installation.md) に沿ってローカル DB を起動し、仮想環境と `PGPASSWORD` を有効にしてルートから実行します。Windows は Git Bash を使います。共有 DB を指す変数は設定しないでください。スキーマの変更は [DB ガイド](database.md) を参照してください。
 
 ### バックエンド
 
 ```bash
 # 静的解析
-(cd backend && python3 -m flake8 src tests)
+(cd backend && python -m flake8 src tests)
+(cd backend && python -m mypy src && python -m bandit -q -r src)
+(cd backend && python -m pip check && python -m pip_audit --local --skip-editable)
+(cd backend && python -m build)
+python -m caliboo_api.migrate check
 
 # 単体テスト・カバレッジ
-(cd backend && python3 -m pytest --disable-socket tests/unit/ --cov=caliboo_api --cov-report=term-missing)
+(cd backend && python -m pytest --disable-socket tests/unit/ --cov=caliboo_api --cov=src/caliboo_api --cov-report=term-missing --cov-fail-under=95)
 
 # 統合テスト
-(cd backend && python3 -m pytest --disable-socket tests/integration/)
+(cd backend && python -m pytest --disable-socket tests/integration/)
 ```
+
+> [!NOTE]
+> Alembic がファイル名で直接ロードする履歴も計測するため、パッケージ名とソースパスの両方を指定します。テストは Python の外部ソケットを禁止し、libpq からローカルの `caliboo_test` に接続します。毎回独立したスキーマに実際の移行を適用し、終了時に破棄します。
 
 ### フロントエンド
 
 ```bash
 # 型検査
-(cd frontend && npm run lint)
+(cd frontend && npm run lint && npm audit)
 
 # テスト・カバレッジ
 (cd frontend && npm run test:coverage)
@@ -36,13 +39,25 @@ source backend/.venv/bin/activate
 
 カバレッジの基準は95%以上です。フロントエンドの計測対象・しきい値は[テスト設定](../frontend/vite.config.ts)、変更時の確認手順は[開発ルール](../AGENTS.md)を参照してください。画面操作の確認項目は[手動テストケース](manual-test-cases.md)にまとめています。
 
+### 配布と補助ツール
+
+```bash
+python -m pytest --disable-socket .codex/hooks/ devel/test_package.py devel/poc_takeuchi/users/
+python devel/poc_takeuchi/sql/run.py
+python devel/smoke.py
+```
+
+最後のコマンドは新しい ZIP を展開し、独立した Compose と Chromium でログイン、日報提出、再起動後の詳細表示、ログアウト、ポート解放を確認します。Linux の CI では `python devel/ci_shared.py` で共有用 TLS と DB 権限も検証します。両方とも実データや外部 AI は使いません。
+
 ## ディレクトリ構成
 
 ```text
 backend/
   src/caliboo_api/   API・認証・データアクセス・解析処理
   tests/            単体テスト・統合テスト
-  var/              SQLiteデータベース（起動時に生成）
+  src/caliboo_api/migrations/   Alembic の移行履歴
+deploy/docker/      PostgreSQL・API・画面・共有接続の Compose
+.github/workflows/  PR 検証とマージ後のマイグレーション
 frontend/
   src/              画面・共通コンポーネント・APIクライアント
 docs/               設計・画面仕様・テスト資料

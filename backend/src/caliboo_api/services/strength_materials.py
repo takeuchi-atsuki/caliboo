@@ -16,7 +16,7 @@ def normalize_strength_materials(materials: dict) -> dict:
             materials["sources"] = [
                 {
                     "sourceRole": (
-                        SOURCE_ROLES.get(source.get("field"))
+                        SOURCE_ROLES.get(source["field"])
                         if isinstance(source.get("field"), str) else None
                     ),
                     **source,

@@ -1,99 +1,44 @@
-# 開発用スクリプト
+# 開発用スクリプトと配布 ZIP
 
-Calibooの配布zip作成・セットアップ・開発サーバー起動に使うスクリプト群。
+起動時の OS 別コマンドは [インストールガイド](../docs/installation.md)、チーム共有の接続方法と移行は [DB 運用ガイド](../docs/database.md) にまとめています。
 
-| スクリプト | 用途 |
+## 送る側
+
+Python 3.12 と Git を用意し、レビュー対象の作業ツリーで実行します。配布元は Git で追跡しているファイルの現在の内容です。新しいファイルは先に Git に追加し、未コミットの意図しない変更がないことを確認してください。
+
+| 環境 | 作成コマンド |
 | --- | --- |
-| `build.sh` | ソースコード一式を`release/YYYYMMDD_Caliboo.zip`へまとめる(送る側で実行) |
-| `setup.sh` | 展開後に、Pythonパッケージとnpmパッケージをインストールする(受け取る側で実行) |
-| `dev-server.sh` | バックエンド(`:8000`)とフロントエンド(`:5173`)の開発サーバーをまとめて起動する |
+| Windows PowerShell | `py -3.12 devel/package.py` |
+| Windows Git Bash | `bash devel/windows/build-windows.sh` |
+| macOS・WSL | `PYTHON=python3.12 bash devel/build.sh` |
 
-## 配布zipの作成(送る側)
+出力先は `release/YYYYMMDD_Caliboo.zip` です。ZIP のルートには `Caliboo/` が 1 つあります。[共通処理](package.py) が同梱一覧と各ファイルの SHA-256 を `.caliboo-sources.json` に保存します。全ファイルの検査が終わった後でだけ、同日分の ZIP を置き換えます。圧縮・検証の失敗や必須ファイル不足では非ゼロ終了し、既存の ZIP を保持します。
 
-前提: `rsync`・`zip`コマンド
-
-1. `package.json`の依存を変更した場合は、`frontend/`で`npm install`を実行して`package-lock.json`を更新しておく
-2. `bash ./devel/build.sh`を実行する
-3. 作成された`release/YYYYMMDD_Caliboo.zip`を送り、受け取る側にはこのファイル(`devel/README.md`)の手順に従うよう伝える
-
-同梱するのは`backend/`・`frontend/`・`docs/`・`devel/`・`.devcontainer/`・`.claude/`・`BACKLOG.md`。同じ日に再実行するとzipは上書きされる。作業用の`devel/.temp/`は残るが、次回実行時に作り直される。
+同梱するのは README、変更履歴、ドキュメント、アプリとテストのソース、移行履歴、ロック済み依存一覧、Docker・開発環境・CI の設定、配布・検証用スクリプトです。DB・秘密設定・SSH 個人設定・キャッシュ・仮想環境・依存モジュール・過去の通信ログやスクリーンショットは含めません。PoC の履歴資料から一部の証跡を開くには元リポジトリが必要です。サンプルの実行に必要な合成入力 2 件は同梱します。
 
 > [!NOTE]
-> 主に次のものは同梱しない(除外の全リストは`build.sh`の`cpdir`を参照)。
->
-> - `node_modules/`・`backend/.venv/`・`dist/`・`coverage/`: 容量が大きく、展開先で`setup.sh`により再生成できるため
-> - `backend/var/`(SQLiteのDB): 起動時に`backend/var/caliboo.db`として自動作成される。送る側のデータは引き継がない
-> - `.claude/settings.local.json`: 個人の権限設定のため
+> 同梱ハッシュは破損を検出するためのものです。配布経路の信頼性は別途確認し、受取人には ZIP の SHA-256 を別経路で伝えてください。Windows では `Get-FileHash .\release\対象のZIP名 -Algorithm SHA256`、macOS では `shasum -a 256 release/対象のZIP名` で確認できます。
 
-## 別の環境でのセットアップ(受け取る側)
+## 動作確認
 
-以下の2通りのどちらかで動かす。
+Docker Desktop または Linux の Docker Engine と Compose を用意します。仮想環境で以下を実行します。
 
-> [!WARNING]
-> Windowsでは、zipをWSLのホーム配下(例: `~/Caliboo`)へ`unzip`で展開すること。Windows側のフォルダ(`C:\`、WSLから見た`/mnt/c`)に置くと、`npm ci`・`pip install`が極端に遅くなる。またファイル変更の通知が届かず、ViteのHMRやuvicornの自動リロードが効かないことがある。
->
-> 受け取った側でgit管理する場合、`core.autocrlf=true`だと`.sh`の改行がCRLFになり、`$'\r': command not found`で失敗する。`.sh`はLFのまま扱うこと。
+```bash
+python -m pytest --disable-socket devel/test_package.py
+python devel/smoke.py
+```
 
-### A. Dev Container で動かす
+`smoke.py` は ZIP を作成して一時フォルダーに展開します。第 1 引数で既存の ZIP を指定することもできます。専用のランダムなプロジェクト名、DB パスワード、空きポートを使います。Chromium で合成日報を提出し、コンテナを破棄・再起動した後の履歴詳細と DB 内の件数を確認します。成功時も失敗時もブラウザーと一時サービスを終了し、一時ボリュームとポートを片付けます。
 
-前提: Docker、VSCode拡張機能「Dev Containers」(WindowsではWSL上のフォルダを開くため拡張機能「WSL」も)
+## 受け取る側
 
-1. 展開した`Caliboo`フォルダをVSCodeで開く(WSLではそのフォルダで`code .`を実行する)
-2. コマンドパレットで「Dev Containers: Reopen in Container」を実行する
-3. コンテナ作成時に依存のインストール(`devel/setup.sh`)が自動で走るので、ターミナルに`setup complete!`が出るまで待つ
-4. VSCodeのターミナルで`bash ./devel/dev-server.sh`を実行する
+ZIP を展開し、`Caliboo/README.md` から [インストールガイド](../docs/installation.md) に進みます。ZIP はソース配布です。コンテナイメージやパッケージのオフライン配布は含みません。展開先では Git がなくても同梱目録から再梱包できます。新規ファイルを加えた正式なリリースは Git の作業ツリーで作成します。
 
-> [!NOTE]
-> Dev Containerの設定は所内ネットワーク向けの項目を含むが、所外でもビルドできるようにしてある。
->
-> - 内部CA証明書は、取得できなければ警告を出して飛ばす
-> - 所内DNSの固定指定(`devcontainer.json`の`--dns`)は既定でコメントアウトしている
+## 変更を開発する
 
-### B. ホスト(WSL / Linux / macOS)で直接動かす
+`setup.sh` はホストで `--venv`、コンテナで `--system` を既定にします。Windows の Git Bash では `windows/setup-windows.sh` が `backend/.venv/Scripts/python.exe` を使用します。macOS と WSL では `backend/.venv/bin/python` です。手動で Python 実行ファイルを指定する場合は、セットアップと起動で同じ `PYTHON` を指定します。
 
-前提: Python 3.12以降、Node.js 22.4以降。Windowsの場合はWSL上で実行する。Debian/Ubuntu(WSLの既定)では、`sudo apt install python3-venv`でvenvの作成機能も入れておく。
-
-1. 展開した`Caliboo`フォルダで`bash ./devel/setup.sh`を実行し、`setup complete!`が出るまで待つ
-2. `bash ./devel/dev-server.sh`を実行する(Ctrl+Cで停止)
-3. VSCodeで`Caliboo`フォルダを開き、Pythonインタープリタに`backend/.venv/bin/python`を選択する
-
-`python3`が3.12未満の場合は、`PYTHON=python3.12 bash ./devel/setup.sh`のようにPythonを指定する。
-
-> [!NOTE]
-> ホストでは依存を`backend/.venv`へインストールする。システムのPythonを汚さないためと、PEP 668によりシステムPythonへの`pip install`が拒否される環境が多いため。
-
-テスト・静的解析(`docs/api.md`「動作確認方法」)や`.claude/skills/`の手順は、素の`python3`を前提にしている。ホストで開発するときは、ターミナルで`source backend/.venv/bin/activate`を実行してから使う。
-
-### 動作確認
-
-1. ブラウザで`http://localhost:5173/`を開き、ログイン画面が表示されることを確認する
-2. 開発用アカウント(例: ログインID`yuki`・パスワード`caliboo-yuki`、一覧は`docs/screens/login.md`「開発用アカウント」)でログインし、ホーム画面が表示されることを確認する
-
-Dev Containerでブラウザから開けない場合は、VSCodeの「ポート」タブで`5173`が転送されているか確認する。
-
-## setup.sh のオプション
-
-| 指定 | 動作 |
-| --- | --- |
-| なし | 自動判定。コンテナ内(`/.dockerenv`がある、または`REMOTE_CONTAINERS=true`)なら`--system`、それ以外なら`--venv` |
-| `--venv` | `backend/.venv`を作成してインストール |
-| `--system` | 現在の`python3`(`PYTHON`指定時はそのPython)へ直接インストール。rootでない場合は、pipによりユーザー領域(`~/.local`)へ入る |
-| `--help` | 使い方を表示 |
-| 環境変数`PYTHON` | 使うPythonコマンドを指定(既定: `python3`) |
-
-`PYTHON`を指定してセットアップした場合は、`dev-server.sh`の起動時にも同じ`PYTHON`を指定する。`dev-server.sh`は`PYTHON`→`backend/.venv`→`python3`の順に、バックエンドをimportできるPythonを探す。
-
-> [!TIP]
-> フロントエンドは`npm install`ではなく`npm ci`で、`package-lock.json`どおりの版を入れる。配布先で依存の版がずれて挙動が変わるのを防ぐため。バックエンドは`pyproject.toml`の下限指定(`>=`)のみで版を固定していないため、配布先では新しい版が入りうる。
-
-## トラブルシュート
-
-| 症状 | 対処 |
-| --- | --- |
-| `setup.sh`が「Python 3.12 以降が必要です」「Node.js 22.4 以降が必要です」で止まる | 該当バージョンをインストールする。Pythonは`PYTHON=python3.12`のように指定もできる |
-| `setup.sh`が「venv を作成できませんでした」で止まる | `sudo apt install python3-venv`(または`python3.12-venv`)を実行し、`setup.sh`を再実行する |
-| `npm ci`が`package-lock.json`との不一致で失敗する | 送る側で`npm install`を実行し、`package-lock.json`を更新したzipを作り直してもらう |
-| `dev-server.sh`が「バックエンドを起動できるPythonが見つかりません」「フロントエンドの依存が未インストールです」で止まる | `bash ./devel/setup.sh`を実行する(`PYTHON`を指定した場合は起動時も同じ指定をする) |
-| Dev Containerの作成時にセットアップが失敗した | 原因を解消し、コンテナ内のターミナルで`bash ./devel/setup.sh`を再実行する |
-| 所内でDev Containerから名前解決できない | `devcontainer.json`の`--dns`2行のコメントを外し、「Dev Containers: Rebuild Container」を実行する |
-| 所内で内部CAが必要な接続(社内Git等)が証明書エラーになる | 一時的に内部CAを取得できなかった結果がDockerのキャッシュに残っている。「Dev Containers: Rebuild Without Cache and Reopen in Container」で作り直す |
+- `caliboo.ps1` と `caliboo.sh` は Docker Compose の起動、停止、整合性確認、テストに使います。
+- `dev-server.sh` と `windows/dev-server-windows.sh` は DB の準備を確認して Vite と FastAPI を起動します。片方が終了したときや Ctrl+C で子プロセスも終了します。
+- `ci-backend.sh` は一時 DB を作る Linux CI 用です。開発用の DB を停止してから、専用環境で実行します。
+- [テスト・ビルドの手順](../docs/development.md) を実行し、変更内容と検証結果を PR に記録します。

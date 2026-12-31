@@ -37,7 +37,7 @@ ASSIGNMENTS_SEED = [
 
 # `assignment_index`はASSIGNMENTS_SEED内の位置(0始まり)。db.py側で実際の
 # assignment.idに解決してからINSERTする。
-ASSIGNMENT_SUBMISSIONS_SEED = [
+ASSIGNMENT_SUBMISSIONS_SEED: list[dict] = [
     {
         # → reviewed(フィードバック済み)
         "assignment_index": 0,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Windows + Git Bash 用。devel/ に配置。
-# 先に bash ./devel/setup-windows.sh を実行してください。
-# 起動: bash ./devel/dev-server-windows.sh / 停止: Ctrl+C
+# Windows + Git Bash 用。devel/windows/ に配置。
+# 先に bash ./devel/windows/setup-windows.sh を実行してください。
+# 起動: bash ./devel/windows/dev-server-windows.sh / 停止: Ctrl+C
 # PYTHON: 任意の Windows Python 実行ファイル（引数は含めない）。
 set -euo pipefail
 export PYTHONUTF8=1
@@ -14,18 +14,24 @@ esac
 [[ $# -eq 0 ]] || die "引数が多すぎます。"
 case "$(uname -s)" in MINGW*|MSYS*) ;; *) die "Windows の Git Bash から実行してください。" ;; esac
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(dirname -- "$script_dir")"
+repo_root="$(cd -- "$script_dir/../.." && pwd)"
 backend_python="${PYTHON:-$repo_root/backend/.venv/Scripts/python.exe}"
 "$backend_python" -P -c 'import sys; sys.exit(sys.platform != "win32" or sys.version_info < (3,12))' || die "Windows Python 3.12+ が必要です。setup-windows.sh を実行してください。"
 "$backend_python" -P -c 'import caliboo_api.main, uvicorn' || die "バックエンドを読み込めません。依存関係と上記エラーを確認してください。"
 command -v node >/dev/null 2>&1 || die "Node.js が見つかりません。"
-node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(process.platform === "win32" && (a>22 || (a===22 && b>=4)) ? 0 : 1)' || die "Windows Node.js 22.4+ が必要です。"
+node "$repo_root/devel/check-node.cjs" win32
 [[ -d "$repo_root/backend/src" ]] || die "backend/src がありません。"
 [[ -f "$repo_root/frontend/node_modules/vite/bin/vite.js" ]] || die "Vite がありません。setup-windows.sh を実行してください。"
+if [[ -z "${CALIBOO_DATABASE_URL+x}${CALIBOO_DATABASE_URL_FILE+x}" ]]; then
+  "$backend_python" -m caliboo_api.migrate upgrade
+else
+  "$backend_python" -m caliboo_api.migrate check
+fi
 node_exe="$(node -p 'process.execPath')"
 # Windows Python に Windows 形式のパスを渡す。Vite は .cmd を経由せず直接起動。
 exec "$backend_python" -u - "$(cygpath -w "$repo_root")" "$node_exe" <<'PY'
 import ctypes
+import os
 from ctypes import wintypes as w
 from pathlib import Path
 import signal
@@ -78,7 +84,11 @@ signal.signal(signal.SIGINT, interrupted)
 signal.signal(signal.SIGTERM, interrupted)
 
 def start(name, args, cwd):
-    child = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL,
+    env = os.environ.copy()
+    if name == "frontend":
+        for key in ("PGPASSWORD", "CALIBOO_DATABASE_URL", "CALIBOO_DATABASE_URL_FILE"):
+            env.pop(key, None)
+    child = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, env=env,
                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
     processes.append((name, child))
     handle = k.OpenProcess(0x0100 | 0x0001, False, child.pid)  # SET_QUOTA | TERMINATE

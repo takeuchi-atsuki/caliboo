@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Windows + Git Bash 用。devel/setup-windows.sh に配置してください。
-# bash ./devel/setup-windows.sh
-# PYTHON='/c/path/to/python.exe' bash ./devel/setup-windows.sh
-# Python 3.12+ / Node.js 22.4+ / npm が必要です。
+# Windows + Git Bash 用。devel/windows/setup-windows.sh に配置してください。
+# bash ./devel/windows/setup-windows.sh
+# PYTHON='/c/path/to/python.exe' bash ./devel/windows/setup-windows.sh
+# Python 3.12+ / Node.js 24.15+ (24.x) / npm が必要です。
 set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -18,11 +18,11 @@ case "$(uname -s)" in
 esac
 command -v cygpath >/dev/null 2>&1 || die "Git Bash の cygpath が見つかりません。"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(dirname -- "$script_dir")"
+repo_root="$(cd -- "$script_dir/../.." && pwd)"
 backend_dir="$repo_root/backend"
 frontend_dir="$repo_root/frontend"
 venv_dir="$backend_dir/.venv"
-[[ -d "$backend_dir" && -d "$frontend_dir" ]] || die "devel/ に配置してください。親フォルダーに backend/ と frontend/ が必要です。"
+[[ -d "$backend_dir" && -d "$frontend_dir" ]] || die "devel/windows/ に配置してください。親フォルダーに backend/ と frontend/ が必要です。"
 [[ -f "$frontend_dir/package.json" ]] || die "frontend/package.json がありません。"
 [[ -f "$frontend_dir/package-lock.json" || -f "$frontend_dir/npm-shrinkwrap.json" ]] || die "npm ci 用の lock ファイルがありません。"
 
@@ -41,13 +41,14 @@ fi
 "${python_cmd[@]}" -c 'import sys; sys.exit(sys.platform != "win32" or sys.version_info < (3, 12))' || die "Windows 版 Python 3.12 以降が必要です。"
 command -v node >/dev/null 2>&1 || die "Node.js が見つかりません。"
 command -v npm >/dev/null 2>&1 || die "npm が見つかりません。"
-node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(process.platform === "win32" && (a>22 || (a===22 && b>=4)) ? 0 : 1)' || die "Windows 版 Node.js 22.4 以降が必要です。"
+node "$repo_root/devel/check-node.cjs" win32
 
 backend_python="$venv_dir/Scripts/python.exe"
 if [[ -e "$venv_dir" ]]; then
-  "$backend_python" -c 'import sys; sys.exit(sys.platform != "win32" or sys.version_info < (3, 12) or sys.prefix == sys.base_prefix)' >/dev/null 2>&1 &&
-    "$backend_python" -m pip --version >/dev/null 2>&1 ||
+  if ! "$backend_python" -c 'import sys; sys.exit(sys.platform != "win32" or sys.version_info < (3, 12) or sys.prefix == sys.base_prefix)' >/dev/null 2>&1 ||
+     ! "$backend_python" -m pip --version >/dev/null 2>&1; then
     die "既存の backend/.venv は利用できません。停止中のサーバーがないことを確認し、.venv を別名へ移動して再実行してください。"
+  fi
 else
   "${python_cmd[@]}" -m venv "$(cygpath -w "$venv_dir")"
 fi
@@ -57,14 +58,13 @@ echo '# environment'
 node --version
 npm --version
 echo '# backend'
-"$backend_python" -m pip install --upgrade pip
-"$backend_python" -m pip install -e "$(cygpath -w "$backend_dir")[dev]"
+"$backend_python" -m pip install -c "$(cygpath -w "$backend_dir/constraints.txt")" --upgrade pip
+"$backend_python" -m pip install -c "$(cygpath -w "$backend_dir/constraints.txt")" -e "$(cygpath -w "$backend_dir")[dev]"
 # Windows は IANA タイムゾーンDBを標準提供しないため、tzdata を追加。
-"$backend_python" -m pip install tzdata
 "$backend_python" -c 'from zoneinfo import ZoneInfo; print("timezone check:", ZoneInfo("Asia/Tokyo"))'
 echo '# frontend'
 (cd -- "$frontend_dir" && npm ci)
 echo 'setup complete!'
 echo 'VS Code の Python interpreter: backend/.venv/Scripts/python.exe'
-echo '起動コマンドはアプリの README を確認してください。'
-echo 'dev-server.sh が bin/python を参照している場合は Scripts/python.exe へ修正が必要です。'
+echo 'DB の準備: bash ./devel/caliboo.sh db'
+echo '開発サーバーの起動: bash ./devel/windows/dev-server-windows.sh'

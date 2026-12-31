@@ -1,6 +1,6 @@
-# SQLite 演習結果
+# PostgreSQL 演習結果
 
-SQLite 3.46.1 / メモリDB
+PostgreSQL 18 / 一時テーブル
 
 ## inner_join
 
@@ -394,7 +394,7 @@ COUNT(*)は結合後の行を数える。COUNT(r.id)は日報なしを0、COUNT(
 
 ```json
 {
-  "error": "FOREIGN KEY constraint failed",
+  "error": "23503",
   "count": 4
 }
 ```
@@ -403,7 +403,7 @@ COUNT(*)は結合後の行を数える。COUNT(r.id)は日報なしを0、COUNT(
 
 ```json
 {
-  "error": "FOREIGN KEY constraint failed",
+  "error": "23503",
   "count": 4
 }
 ```

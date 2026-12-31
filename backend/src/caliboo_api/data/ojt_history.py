@@ -1,7 +1,7 @@
 """本人×課の会話と明示相談。"""
 
 from fastapi import HTTPException
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.data.account_data import now_iso
@@ -45,8 +45,8 @@ def recent_messages_for(session: Session, thread: OjtThread, limit: int) -> list
 
 
 def escalation_view(session: Session, thread: OjtThread) -> dict:
-    user = session.get(User, thread.user_id)
-    department = session.get(Department, thread.department_id)
+    user = session.get_one(User, thread.user_id)
+    department = session.get_one(Department, thread.department_id)
     return dict(id=thread.id, userId=user.id, displayName=user.display_name,
                 departmentId=department.id, departmentName=department.name,
                 escalatedAt=thread.escalated_at, resolvedAt=thread.resolved_at,

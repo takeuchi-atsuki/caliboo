@@ -35,7 +35,7 @@ def list_personas() -> PocPersonaListResponse:
 
 
 @router.post("/runs", response_model=PocRunDetail)
-def create_new_run(payload: PocRunCreateRequest) -> PocRunDetail:
+def create_new_run(payload: PocRunCreateRequest) -> dict:
     try:
         return create_run(payload.personaKey)
     except UnknownPersonaError:
@@ -43,7 +43,7 @@ def create_new_run(payload: PocRunCreateRequest) -> PocRunDetail:
 
 
 @router.post("/runs/import", response_model=PocRunDetail)
-def import_run(payload: PocRunImportRequest) -> PocRunDetail:
+def import_run(payload: PocRunImportRequest) -> dict:
     """外部(Claude Codeセッション等)で生成したrun一式を受け取り、Fan-in統合・解析・
     永続化を行う。バリデーション(trajectoryの3周連番・reviewsの3職種過不足)は
     `PocRunImportRequest`側で行い、違反時は422になる。
@@ -57,7 +57,7 @@ def list_runs() -> PocRunListResponse:
 
 
 @router.get("/runs/{run_id}", response_model=PocRunDetail)
-def get_run(run_id: str) -> PocRunDetail:
+def get_run(run_id: str) -> dict:
     return _get_detail_or_404(run_id)
 
 

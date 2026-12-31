@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI
 
 from caliboo_api.auth.deps import get_current_user
 from caliboo_api.config import get_settings
-from caliboo_api.db import bootstrap_db, init_engine
+from caliboo_api.db import bootstrap_db, dispose_engine, init_engine
 from caliboo_api.routers import (
     assignment,
     assignment_proposal,
@@ -42,18 +42,21 @@ from caliboo_api.services import ai_worker, llm
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    init_engine(settings.sqlite_path)
-    bootstrap_db()
-    stop = asyncio.Event()
-    task = None
-    if llm.provider_name() != "manual":
-        task = asyncio.create_task(ai_worker.run_worker(stop, llm.settings()))
+    init_engine(settings.database_url)
     try:
-        yield
+        bootstrap_db()
+        stop = asyncio.Event()
+        task = None
+        if llm.provider_name() != "manual":
+            task = asyncio.create_task(ai_worker.run_worker(stop, llm.settings()))
+        try:
+            yield
+        finally:
+            stop.set()
+            if task is not None:
+                await task
     finally:
-        stop.set()
-        if task is not None:
-            await task
+        dispose_engine()
 
 
 app = FastAPI(title="Caliboo API", lifespan=lifespan)

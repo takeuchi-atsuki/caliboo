@@ -1,10 +1,10 @@
 """本人の誤答と復習時刻による出題。既存の正解済み件数は独立して維持する。"""
 
-import random
+import secrets
 import time
 
 from sqlalchemy import case
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.extension_models import QuizAttempt, QuizReview, QuizSuccess
@@ -56,6 +56,6 @@ def choose_question(session: Session, user_id: int, candidates: list,
         return 3, review.due_at if review is not None else 0
 
     best = min(priority(item) for item in pool)
-    selected = random.choice([item for item in pool if priority(item) == best])
+    selected = secrets.choice([item for item in pool if priority(item) == best])
     reason = ("mistake_review", "scheduled_review", "new", "practice")[best[0]]
     return selected, reason

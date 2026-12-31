@@ -98,9 +98,11 @@ def post_chat(payload: OjtChatRequest, user: User = Depends(get_current_user),
     if dept is None:
         raise HTTPException(status_code=404, detail=f"department not found: {payload.deptId}")
     thread = thread_for(session, user.id, payload.deptId)
-    config = session.get(OjtConfiguration, payload.deptId)
+    config = session.get_one(OjtConfiguration, payload.deptId)
     history = recent_messages_for(session, thread, CHAT_HISTORY_LIMIT)
     knowledge = get_knowledge(payload.deptId)
+    if knowledge is None:
+        raise HTTPException(404, "department not found")
     thread_id, user_id = thread.id, user.id
     revision, guidance = config.revision, config.reply_guidance
     # !NOTE: 推論中に書込ロックを保持すると、他の提出や講師の設定変更まで待たせてしまう。
@@ -116,7 +118,7 @@ def post_chat(payload: OjtChatRequest, user: User = Depends(get_current_user),
         raise HTTPException(409, "部署資料が更新されました。もう一度送信してください。")
     if not is_active(session, user_id):
         raise HTTPException(403, "inactive user")
-    thread = session.get(OjtThread, thread_id)
+    thread = session.get_one(OjtThread, thread_id, with_for_update=True)
     append_message(session, thread, "me", payload.text)
     saved = append_message(session, thread, "bot", reply.text,
                            [item.model_dump() for item in reply.references])
@@ -128,6 +130,7 @@ def post_chat(payload: OjtChatRequest, user: User = Depends(get_current_user),
 def escalate(dept_id: str, user: User = Depends(require_member),
              session: Session = Depends(get_session)) -> dict:
     thread = thread_for(session, user.id, dept_id)
+    session.refresh(thread, with_for_update=True)
     if not messages_for(session, thread):
         raise HTTPException(409, "send a message before requesting help")
     if thread.escalated_at is None or thread.resolved_at is not None:
@@ -157,7 +160,7 @@ class ReplyRequest(BaseModel):
 def reply_to_escalation(thread_id: int, payload: ReplyRequest,
                         admin: User = Depends(require_admin),
                         session: Session = Depends(get_session)) -> dict:
-    thread = session.get(OjtThread, thread_id)
+    thread = session.get(OjtThread, thread_id, with_for_update=True)
     if thread is None or thread.escalated_at is None:
         raise HTTPException(404, "escalation not found")
     if thread.resolved_at is not None:

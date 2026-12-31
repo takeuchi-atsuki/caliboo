@@ -22,11 +22,10 @@ def response_packet(output):
     ])])).encode())
 
 
-def test_automatic_learning_cycle(tmp_path, monkeypatch):
+def test_automatic_learning_cycle(postgres_db, monkeypatch):
     monkeypatch.setenv("CALIBOO_AI_PROVIDER", "openai")
     monkeypatch.setenv("CALIBOO_AI_MODEL", "contract-model")
     monkeypatch.setenv("OPENAI_API_KEY", "test-secret")
-    monkeypatch.setenv("CALIBOO_SQLITE_PATH", str(tmp_path / "automatic.db"))
     first_started, release = Event(), Event()
     observed = []
 

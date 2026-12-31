@@ -1,35 +1,33 @@
-# Dockerによるローカル検証環境
+# Docker Compose での起動
 
-Docker EngineとComposeを用い、ビルド済みの画面とAPIを同一オリジンで実行します。公開開発用シードを使用し、ComposeのポートはこのPCのループバックにのみバインドします。別途設けた中継により同じLANの端末から利用できます。インターネット公開や本番運用向けの設定ではありません。
+[インストールガイド](../../docs/installation.md) と [共有 DB の設定](../../docs/database.md) を参照してください。通常は Windows の `.\devel\caliboo.ps1 start` または macOS・Git Bash の `bash devel/caliboo.sh start` を使います。
 
-リポジトリのルートで実行します。Windows PowerShellからWSLのDockerを使う場合は各コマンドの先頭に `wsl --exec` を付けてください。
+| ファイル | 用途 |
+| --- | --- |
+| [compose.yaml](compose.yaml) | PC ごとの DB、移行、API、画面、テスト |
+| [compose.shared.yaml](compose.shared.yaml) | 外部の共有 DB に実行権限だけで接続する API と画面 |
+| [compose.smoke.yaml](compose.smoke.yaml) | 配布 ZIP のブラウザー検証専用 |
+| [compose.tls-test.yaml](compose.tls-test.yaml) | 共有設定に重ねる Linux CI 用のテスト DB |
+| [init.sql](init.sql) | 新しいローカルボリュームにアプリ用・テスト用の DB とロールを作成 |
+| [shared-access.sql](shared-access.sql) | 専用の共有 DB に実行権限を付与 |
+
+ローカルの [起動順](https://docs.docker.com/compose/how-tos/startup-order/) は PostgreSQL 18 の稼働確認、移行の正常終了、API の稼働確認、Nginx です。既定の公開先は [画面](http://127.0.0.1:8082/) と DB の `127.0.0.1:55432` です。API は内部ネットワークの `backend:8000` に置き、Nginx が `/api/` と `/quiz-assets/` を転送します。
+
+## 開発用の別環境を作る
+
+作業ツリーやデモ用途を分ける場合は、プロジェクト名と両ポートを変えます。ボリュームも別になります。次は Bash での例です。
 
 ```bash
-docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.yaml up -d --build
-docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.yaml ps
-docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.yaml logs -f
-docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.yaml down
+export COMPOSE_PROJECT_NAME=caliboo-demo2
+export CALIBOO_DB_PORT=55433 CALIBOO_WEB_PORT=8083
+bash devel/caliboo.sh start
+bash devel/caliboo.sh status
+bash devel/caliboo.sh down
+unset COMPOSE_PROJECT_NAME CALIBOO_DB_PORT CALIBOO_WEB_PORT
 ```
 
-ブラウザで <http://localhost:8080/> を開き、README記載の開発用アカウントでログインします。`down` はSQLiteを保存する名前付きボリュームを残します。`down -v` は保存データを削除するため、データが不要な場合だけ使ってください。
+PowerShell では `$env:COMPOSE_PROJECT_NAME = 'caliboo-demo2'` のように設定できます。停止まで同じターミナルで操作してください。`down` 後もデータは保持されます。大切なデータがある環境でボリュームを削除しないでください。
 
-ソースを変更した後は `up -d --build` を再実行します。開発サーバーの自動リロードはありません。各コンテナは異常終了やDockerの再起動後に再起動しますが、PC起動時に利用するにはDocker自体が起動している必要があります。`down` で停止した場合は再度 `up -d` で起動します。APIと画像へのアクセスはnginxがバックエンドへ転送します。バックエンド自体はホストへ公開しません。
+## 既存の LAN 確認用プロキシ
 
-このPCでは、Windowsログオン時にUbuntuを維持するタスク `Caliboo-WSL-keepalive` を登録しています。ログオン後、Dockerとコンテナの復帰を想定しています。PCのシャットダウン中、スリープ中、またはログオン前は利用できません。タスクの登録と起動は確認済みですが、PCを再起動しての実試験は未実施です。自動起動が不要になった場合はPowerShellで `Unregister-ScheduledTask -TaskName Caliboo-WSL-keepalive` を実行して削除できます。
-
-> [!NOTE]
-> Composeの暗黙の環境変数ファイル読み込みを避けるため、全コマンドで `--env-file deploy/docker/compose-vars` を指定します。ビルドコンテキストは `.dockerignore` で必要なソースに限定し、`public/` と `.env` 系ファイルは含めません。このため `public/` に依存する追加アセットはこの構成には含まれません。
-
-## スマートフォンからの接続
-
-このPCでは、同じLANからの接続を `lan-proxy.cjs` が `8081` 番ポートで受け付け、Composeの画面へ中継します。Windowsログオン時に `Caliboo-LAN-Proxy` タスクが中継を開始する設定です。タスクの登録と起動は確認しましたが、再ログオンの実試験は未実施です。現在のPCのLANアドレスは `192.168.1.3` なので、同じネットワークのスマートフォンで <http://192.168.1.3:8081/> を開いてください。PCのアドレスが変わった場合は `ipconfig` の有線LANのIPv4アドレスを確認します。中継は `192.168.1.0/24` からの接続のみ受け付けます。LANのアドレス帯が変わった場合は中継とファイアウォールの設定変更が必要です。
-
-Windowsファイアウォールにこのポートへの受信許可が必要な場合は、管理者権限のPowerShellで次を実行します。この規則はまだ登録していません。ネットワークの分類が変わった場合は `-Profile` を見直してください。
-
-```powershell
-New-NetFirewallRule -DisplayName 'Caliboo LAN Proxy' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8081 -RemoteAddress 192.168.1.0/24 -Profile Public -Program 'C:\Users\kitunekko\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'
-```
-
-スマートフォンとPCが同じLANにあり、Wi-Fiの端末間通信が許可されている必要があります。通信はHTTPで暗号化されず、開発用の既知の認証情報を使うため、信頼できるLANに限定してください。中継を停止するには `Stop-ScheduledTask -TaskName Caliboo-LAN-Proxy`、自動起動を解除するには停止後に `Unregister-ScheduledTask -TaskName Caliboo-LAN-Proxy` を実行します。作成したファイアウォール規則も不要になった場合は、管理者権限のPowerShellで `Remove-NetFirewallRule -DisplayName 'Caliboo LAN Proxy'` を実行します。
-
-インターネット公開には、公開範囲、HTTPS、認証、デモデータの排除、バックアップ、運用基盤を別途決める必要があります。SQLiteのボリュームはこのCompose環境専用で、既存のローカルDBとは共有されません。
+`lan-proxy.cjs` は従来の `192.168.1.*` の端末向け補助ツールです。自動起動しません。必要な場合に限り、隔離した検証 LAN で合成データのローカル版を使い、ファイアウォールを確認して `node deploy/docker/lan-proxy.cjs` を実行します。TCP 8081 から `127.0.0.1` の `CALIBOO_WEB_PORT`（既定 8082）に転送します。検証後は Ctrl+C で止めます。HTTP 通信のため、共有 DB 接続時や実データを含む環境で使用しないでください。

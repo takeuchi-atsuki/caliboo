@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 
 from caliboo_api.data.agent_jobs import create_job
-from caliboo_api.db import bootstrap_db, session_scope
+from caliboo_api.db import session_scope
 from caliboo_api.extension_models import AgentJob, StrengthCandidate, StrengthInterpretation
 from caliboo_api.models import User
 from caliboo_api.schemas.agent_jobs import StrengthResult
@@ -167,12 +167,9 @@ def test_automatic_worker_uses_shared_profile_contract(user_ids, monkeypatch):
         assert session.query(StrengthCandidate).filter_by(job_id=second_id).count() == 0
 
 
-def test_existing_database_gets_additional_interpretation_table(user_ids):
+def test_existing_database_gets_additional_interpretation_table(user_ids, upgrade_existing):
     # !NOTE: 既存DBへ旧テーブルのALTERを要求せず、新しいテーブルだけを作れることを確認する。
-    with session_scope() as session:
-        session.execute(text("DROP TABLE strength_interpretations"))
-        session.commit()
-    bootstrap_db()
+    upgrade_existing("0001_core")
     with session_scope() as session:
         assert session.execute(text("SELECT COUNT(*) FROM strength_interpretations")).scalar() == 0
         assert session.get(User, user_ids["yuki"]) is not None

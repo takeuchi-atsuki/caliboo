@@ -5,6 +5,9 @@
        そのまま参照する(値を`study_data`側に複製しない)。
 """
 
+from sqlalchemy import case
+
+from caliboo_api.data.seed.study_seed import PROGRESS_CATEGORIES_SEED
 from caliboo_api.db import session_scope
 from caliboo_api.models import Certification, HomeProfile
 from caliboo_api.extension_models import UserProgress
@@ -24,9 +27,9 @@ class _QuizRecord:
     def __init__(
         self,
         id: str,
-        category: QuizCategory,
+        category: str,
         text: str,
-        choices: list[str],
+        choices: list[str | dict],
         correct_index: int,
         explanation: str,
         time_limit_sec: int = 90,
@@ -83,9 +86,12 @@ def get_question(question_id: str) -> _QuizRecord | None:
 
 def fetch_study_progress(user_id: int) -> StudyProgress:
     with session_scope() as session:
-        profile = session.query(HomeProfile).filter(HomeProfile.user_id == user_id).first()
-        certification = session.get(Certification, profile.certification_id)
-        categories = session.query(UserProgress).filter_by(user_id=user_id).all()
+        profile = session.query(HomeProfile).filter(HomeProfile.user_id == user_id).one()
+        certification = session.get_one(Certification, profile.certification_id)
+        order = {item["id"]: i for i, item in enumerate(PROGRESS_CATEGORIES_SEED)}
+        categories = session.query(UserProgress).filter_by(user_id=user_id).order_by(
+            case(order, value=UserProgress.category_id, else_=len(order)), UserProgress.category_id,
+        ).all()
 
         return StudyProgress(
             certification=StudyCertification(
@@ -102,7 +108,7 @@ def fetch_study_progress(user_id: int) -> StudyProgress:
 
 def fetch_related_questions() -> list[RelatedQuestionItem]:
     with session_scope() as session:
-        rows = session.query(RelatedQuestionModel).all()
+        rows = session.query(RelatedQuestionModel).order_by(RelatedQuestionModel.id).all()
         return [
             RelatedQuestionItem(
                 id=row.id,

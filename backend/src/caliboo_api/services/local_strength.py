@@ -31,8 +31,10 @@ class ReferencedBatch(BaseModel):
     notes: Text
 
 
-class AbilityBatch(ReferencedBatch):
+class AbilityBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     candidates: list[AbilityCandidate] = Field(max_length=3)
+    notes: Text
 
 
 def quote_passages(text: str) -> Iterator[str]:
@@ -75,7 +77,7 @@ def _index_sources(snapshot: dict) -> tuple[list[dict], dict[int, chunks.Passage
     return sources, registry
 
 
-def _batch_type(records: set[str]) -> type[ReferencedBatch]:
+def _batch_type(records: set[str]) -> type[ReferencedBatch | AbilityBatch]:
     return ReferencedBatch if len(records) >= 2 else AbilityBatch
 
 

@@ -27,7 +27,7 @@ def main() -> None:
     previous = os.environ.get("CALIBOO_DEMO_SEED")
     os.environ["CALIBOO_DEMO_SEED"] = "false"
     try:
-        init_engine(get_settings().sqlite_path)
+        init_engine(get_settings().database_url)
         bootstrap_db()
     finally:
         if previous is None:

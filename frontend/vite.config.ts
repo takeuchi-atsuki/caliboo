@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     // !NOTE: 竹内PoCのモデル閲覧ページも成果物として配布するため、通常画面と同時にビルドする。
-    rollupOptions: {
+    rolldownOptions: {
       input: [
         fileURLToPath(new URL("./index.html", import.meta.url)),
         fileURLToPath(new URL("./takeuchi-model.html", import.meta.url)),
@@ -28,7 +28,7 @@ export default defineConfig({
    *        vitestのjsdom環境が`window.localStorage`をグローバルへ反映する処理と衝突し、
    *        `localStorage`が常に`undefined`になってしまう(vitest側がテスト対象キー一覧に
    *        `localStorage`を含めていないため、既にglobalに存在するNode組み込みの方が優先される)。
-   *        `package.json`の`test`系スクリプトで`NODE_OPTIONS=--no-experimental-webstorage`を
+   *        `package.json`の`test`系スクリプトで`node --no-experimental-webstorage`を
    *        指定し、Node組み込み側を無効化してjsdomのlocalStorageが使われるようにしている。
    */
   test: {

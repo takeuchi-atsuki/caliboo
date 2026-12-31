@@ -6,7 +6,7 @@ Calibooは、新人研修の学習記録・相談・課題と講師による育�
 
 資格勉強を独立アプリExaで試す構成では、共通ナビとホームは資格・科目を指定したリンクを表示し、演習結果をCalibooのバックエンドや強み解析に送る経路は設けない。[Exaとの試験連携](screens/study.md)
 
-!NOTE: パスワード再設定は既存の`users`に列を増やさず、追加の`password_resets`・`password_reset_attempts`テーブルで管理する。既存SQLiteには`create_all()`で新テーブルだけを追加でき、旧DBを破壊しない。コードの平文は保存せず、管理者への発行レスポンスだけで返す。詳細は[ログイン画面仕様](screens/login.md)を参照。
+!NOTE: パスワード再設定は既存の`users`に列を増やさず、追加の`password_resets`・`password_reset_attempts`テーブルで管理する。これらのテーブルも Alembic の管理対象に含める。コードの平文は保存せず、管理者への発行レスポンスだけで返す。詳細は[ログイン画面仕様](screens/login.md)を参照。
 
 !NOTE: 課題ワークスペースのJavaScript実行はブラウザ内のsandbox iframeとWorkerで完結する。iframeには`allow-scripts`だけを付け、不透明なオリジン・`connect-src 'none'`のCSPでアプリの認証情報と通信先を分離する。実行ごとにiframeを生成し、2秒または出力上限で破棄する。詳細は[課題演習画面仕様](screens/assignment.md#課題ワークスペースissue-24)を参照。
 
@@ -16,27 +16,27 @@ Calibooは、新人研修の学習記録・相談・課題と講師による育�
 
 ## 全体構成
 
-日報画面は提出済み履歴を `(user_id, status, date, id)` のインデックスでページ単位に読み込み、選択された日報の本文を個別に取得する。OJTの回答生成では `(thread_id, id)` のインデックスで直近の会話を読み込む。起動時に既存DBにもこれらのインデックスを追加する。
+日報画面は提出済み履歴を `(user_id, status, date, id)` のインデックスでページ単位に読み込み、選択された日報の本文を個別に取得する。OJTの回答生成では `(thread_id, id)` のインデックスで直近の会話を読み込む。索引は Alembic の `0003_history` で追加する。
 
 ```
 frontend/  React + TypeScript + Vite（画面）
-backend/   FastAPI（SQLiteでDB永続化するAPI）
+backend/   FastAPI + SQLAlchemy + psycopg + PostgreSQL 18
 docs/      本ディレクトリ（仕様書）
 ```
 
-バックエンドはSQLiteにデータを保存する。既定のDBは`backend/var/caliboo.db`で、`CALIBOO_SQLITE_PATH`で変更できる。起動時に`init_engine()`と`bootstrap_db()`がテーブルを作成し、初回シードを投入する。
+データを PostgreSQL に保存する。ローカルの Compose は DB の準備完了を待ち、単発の `migrate` サービスが成功した後に API を起動する。API は毎回、接続先の `alembic_version` が配布コードの唯一の先端と一致することを確認する。DDL は API から実行しない。ローカル開発、共有 DB、旧版のデータ取り込みは [データベース運用ガイド](database.md) を参照。
 
 日報は`POST /api/report`で保存する。提出済み履歴は`GET /api/report/history`でも取得でき、画面ではページ取得と詳細取得を使う。下書きは`GET /api/report/drafts`で一覧取得し、`DELETE /api/report/drafts/{id}`で削除する。編集後の再保存は新規INSERTとなる。詳細は[日報画面仕様](screens/report.md)を参照。
 
 課題演習機能(`assignments`/`assignment_submissions`テーブル)は、講師による課題(タイトル・課題文)の作成、新入社員によるテキスト回答の提出、講師によるコメントフィードバックという一連のワークフローを永続化する(詳細は`docs/screens/assignment.md`を参照)。個人宛ての課題は`assignment_recipients`(課題ごとに0〜1行。行なし=全員宛て)で配信先と講師のひとことを持つ。AIの課題案は`assignment_proposals`に生成時の内容・分析した材料・生成器名を記録し、配信すると作成した課題を`assignment_id`で指す。既定の生成は`services/assignment_proposal/`のルールベース生成器(`RuleBasedProposalGenerator`)で行い、強み解析PoCの`providers.py`と同じくProtocolで差し替え可能にしている。
 
-!NOTE: SQLiteはDev Container内で完結し、追加のDBサーバーを必要としないため採用した。本格的な同時接続やスケールは当初の対象外である。
+### 移行と共同開発
 
-!TIP: モック定数は削除せず`backend/src/caliboo_api/data/seed/`配下に保持し、`bootstrap_db()`の初回シード投入元、およびテストの固定データとして共用している(シードデータとテストフィクスチャの二重管理を避けるため)。シード投入は`departments`テーブルが空の場合のみ行われるため、既存の`caliboo.db`ファイルが残っている限り再投入されない(`assignments`/`assignment_submissions`等、後から追加したテーブルも同じ単一ゲートの対象で、テーブル自体は`create_all`で作られてもシードは投入されない)。ローカルのシード内容を最新化したい場合は`backend/var/caliboo.db`を削除してから再起動する。(例: AIの課題案の確認用に追加した新入社員ハルカとその日報(`report_seed.py`)は、DBを作り直すまで入らない)
+開発者は自分の PostgreSQL で変更を作成する。PR では使い捨ての PostgreSQL 18 で空の DB と比較元からの更新を検証する。`main` の検査合格後に GitHub Actions の保護された環境で共有 DB を更新する。共有接続ではアプリの実行ロールとテーブルの所有者を分ける。
 
-`bootstrap_db()`はシード投入の判定より前に旧スキーマ(`users`テーブル導入前)のDBを検知する(`db.py`の`_check_schema_compatibility()`)。`home_profile`テーブルが存在し、`departments`がシード済みであるにもかかわらず「`users`が空」または「`home_profile`に`user_id`列が無い」場合を旧スキーマとみなし、`backend/var/caliboo.db`の削除を促すメッセージ付きで起動に失敗する。マイグレーションは用意していないため、旧スキーマのDBは削除して作り直す必要がある。`users`テーブル導入前のコードへ戻す場合も、同じくDBの削除が必要になる。
+移行、初期投入、旧版データの取り込みには、同じ DB・スキーマ単位のトランザクションアドバイザリロックを掛ける。移行は DDL、履歴更新、モデルとの差分検査をまとめて確定する。初期投入は部署が空の場合に [シード](../backend/src/caliboo_api/data/seed/) を使い、拡張データの補完までを一括で確定する。アプリ終了時に接続プールを破棄する。
 
-!NOTE: 旧スキーマを検知して起動を止めるのは、`create_all`が既存テーブルに列を追加しないため。黙って起動すると「誰もログインできない」「一部APIだけ500になる」という原因の分かりにくい状態になる。
+同一利用者への同時更新では行ロックを取り、確認待ち課題案を部分一意索引で利用者あたり 1 件に制限する。処理ごとのトランザクションで配信先や状態変更も一緒に確定する。テストはアプリ用 DB と接続先を分け、ケースごとの一時スキーマで commit と rollback を検証する。
 
 ## 認証・認可
 
@@ -57,7 +57,7 @@ routers/auth.py    /api/auth/login・logout・me
 
 !NOTE: トークンをlocalStorage+`Authorization`ヘッダーではなくHttpOnly Cookieで扱うのは、画面側のスクリプトからトークンを読み出せないようにし、XSSが起きた場合でもトークンを持ち出されないようにするため。Cookieを確実に送れるよう、開発環境ではViteの`server.proxy`で`/api`をバックエンドへ転送し、画面とAPIを同一オリジンにしている(別オリジンのままだと、`localhost`以外のホスト名で開いた際にクロスサイト扱いとなりCookieが送られないため)。画面とAPIが同一オリジンになるため、バックエンドはCORS設定を持たない。
 
-!NOTE: パスワードのハッシュ化に`hashlib.scrypt`(標準ライブラリ)を使うのは、依存パッケージを増やさない方針(SQLite採用と同じ理由)のため。社内SSO(OIDC等)へ移行する場合に備え、`users.password_hash`はNULL許容、`users.external_id`(外部IDプロバイダ上のID)を予約している。
+!NOTE: パスワードのハッシュ化に`hashlib.scrypt`(標準ライブラリ)を使うのは、依存パッケージを増やさない方針のため。社内SSO(OIDC等)へ移行する場合に備え、`users.password_hash`はNULL許容、`users.external_id`(外部IDプロバイダ上のID)を予約している。
 
 ## 強み解析PoCの構成
 
@@ -75,7 +75,7 @@ services/poc_strength/
   skill_catalog.py               スキル辞書・確信度表・育成アクション表
 ```
 
-!NOTE: 独立したPoCサービスではなく既存の`caliboo_api`へ同居させたのは、FastAPI+SQLite+テスト規約(spec/impl分離)をそのまま使えて、devcontainer・CI・デプロイ経路を追加せずに済むため。PoCの規模に対して別サービスを立てる利点が無いと判断した。
+!NOTE: 独立したPoCサービスではなく既存の`caliboo_api`へ同居させたのは、FastAPI+PostgreSQL+テスト規約(spec/impl分離)をそのまま使えて、devcontainer・CI・デプロイ経路を追加せずに済むため。PoCの規模に対して別サービスを立てる利点が無いと判断した。
 
 !NOTE: PoCの`AuthoredMockProvider`は`data/poc_persona_scripts.py`の台本を返し、外部LLM APIを呼ばない。生成と解析は`providers.py`のインターフェースで分離する。PoCへ実LLM連携を追加する場合は、`POST /api/poc/runs`の非同期化も検討する。
 
@@ -192,7 +192,7 @@ OJTの共通処理（本人×部署の会話保存、講師への明示相談と
 
 ## 個別行動と画面の自動更新（2026-09-28追加）
 
-`learning_actions`を追加し、ユーザー、任意の承認済み強み、行動と達成の目安、期限、状態、振り返り、更新番号を保存する。選択時の強みをJSONで保存するため、後続の解析が本人の計画を変えない。既存DBは`create_all`でテーブルを追加し、既存データの変更・削除を必要としない。
+`learning_actions`を追加し、ユーザー、任意の承認済み強み、行動と達成の目安、期限、状態、振り返り、更新番号を保存する。選択時の強みをJSONで保存するため、後続の解析が本人の計画を変えない。テーブルは Alembic で管理する。
 
 ホームと強み画面の定期取得は`useAutoRefresh`と`useResource`が担う。表示中のみ5秒間隔で実行し、取得処理中・保存中には重ねず、非表示時に停止する。画面復帰時に取得し、対象変更・アンマウント後の古い応答を破棄する。フォームの下書きは取得結果から独立し、更新番号不一致をサーバー側の条件付きUPDATEで拒否する。
 
@@ -208,7 +208,7 @@ OJTの共通処理（本人×部署の会話保存、講師への明示相談と
 
 `main.lifespan`が明示設定時だけ`services/ai_worker.py`を起動し、停止時は進行中の処理を待つ。`data/job_execution.py`が条件付きUPDATEで取得権を確保し、`services/job_inference.py`は取得済みスナップショットだけをモデルへ渡す。推論中はDBトランザクションを開かず、保存直前の取得権とジョブ状態を同じトランザクション内で検証する。期限切れ・別処理済み・対象無効化の結果は公開しない。
 
-Ollamaモードでは強み解析ジョブだけを取得する。長い資料では、区間ごとの観測と原文参照を最大4組ずつ統合する。SQLiteの追加テーブル `strength_checkpoints` は不変のジョブID、モデルのダイジェスト、プロンプト・段階・入力に基づくハッシュをキーに検証済みの結果を保持する。推論を再開しても講師確認待ちへの保存はジョブ単位で1回に限る。[ローカル強み解析の実行と検証](local-llm-strengths.md)
+Ollamaモードでは強み解析ジョブだけを取得する。長い資料では、区間ごとの観測と原文参照を最大4組ずつ統合する。PostgreSQL のテーブル `strength_checkpoints` は不変のジョブID、モデルのダイジェスト、プロンプト・段階・入力に基づくハッシュをキーに検証済みの結果を保持する。推論を再開しても講師確認待ちへの保存はジョブ単位で1回に限る。[ローカル強み解析の実行と検証](local-llm-strengths.md)
 
 詳細な状態、タイミング、運用手順は [生成AIワーカー](ai-worker.md) を参照。
 

@@ -10,7 +10,7 @@
        分野別進捗(`progress_categories`)はユーザーを区別せず、全ユーザーで共有する。
 """
 
-QUIZ_QUESTIONS_SEED = [
+QUIZ_QUESTIONS_SEED: list[dict] = [
     {
         "id": "q_101",
         "category": "technology",

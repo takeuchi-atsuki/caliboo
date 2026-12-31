@@ -16,7 +16,7 @@
 <text x="950" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">認証・認可</text>
 <rect x="1120" y="120" width="200" height="80" rx="9" fill="#f2edfa" stroke="#987fc1" stroke-width="1.5"/>
 <text x="1220" y="154" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">SQLAlchemy</text>
-<text x="1220" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">SQLite</text>
+<text x="1220" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL</text>
 <path d="M220 160H270" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M510 160H560" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M780 160H830" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>

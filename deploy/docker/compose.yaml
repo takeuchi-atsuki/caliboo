@@ -1,33 +1,83 @@
-name: caliboo-dev
+name: caliboo-pg
+
+x-api: &api
+  build:
+    context: ../..
+    dockerfile: deploy/docker/backend.Dockerfile
+  secrets: [db_password]
+  environment: &database
+    CALIBOO_DATABASE_URL: postgresql+psycopg://caliboo@db:5432/caliboo
+    CALIBOO_DB_PASSWORD_FILE: /run/secrets/db_password
+
 services:
-  backend:
-    restart: unless-stopped
-    build:
-      context: ../..
-      dockerfile: deploy/docker/backend.Dockerfile
+  db:
+    image: postgres:18-alpine
     environment:
-      CALIBOO_SQLITE_PATH: /data/caliboo.db
-      CALIBOO_DEMO_SEED: "true"
-      CALIBOO_COOKIE_SECURE: "false"
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    secrets: [db_password]
     volumes:
-      - caliboo-data:/data
+      - pgdata:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/10-caliboo.sql:ro
+    ports:
+      - "127.0.0.1:${CALIBOO_DB_PORT:-55432}:5432"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)"]
-      interval: 10s
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "caliboo", "-d", "caliboo"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *api
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "caliboo_api.migrate", "upgrade"]
+
+  backend:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      CALIBOO_DEMO_SEED: "${CALIBOO_DEMO_SEED:-true}"
+      CALIBOO_COOKIE_SECURE: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3).close()"]
+      interval: 5s
       timeout: 5s
       retries: 12
       start_period: 10s
 
   frontend:
-    restart: unless-stopped
     build:
       context: ../..
       dockerfile: deploy/docker/frontend.Dockerfile
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:${CALIBOO_WEB_PORT:-8082}:80"
     depends_on:
       backend:
         condition: service_healthy
 
+  test:
+    profiles: [test]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/backend.Dockerfile
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets: [db_password]
+    environment:
+      CALIBOO_TEST_DATABASE_URL: postgresql+psycopg://caliboo_test@db:5432/caliboo_test
+      CALIBOO_DB_PASSWORD_FILE: /run/secrets/db_password
+    command: ["python", "-m", "pytest", "--disable-socket", "tests/unit", "tests/integration"]
+
+secrets:
+  db_password:
+    environment: PGPASSWORD
+
 volumes:
-  caliboo-data:
+  pgdata:

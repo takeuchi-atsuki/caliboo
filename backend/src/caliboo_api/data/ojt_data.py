@@ -1,5 +1,8 @@
 """OJT画面データのDBアクセス層。"""
 
+from sqlalchemy import case
+
+from caliboo_api.data.seed.ojt_seed import DEPARTMENTS_SEED
 from caliboo_api.db import session_scope
 from caliboo_api.extension_models import OjtConfiguration
 from caliboo_api.models import Department as DepartmentModel
@@ -10,7 +13,11 @@ from caliboo_api.schemas.ojt import Department, KnowledgeItem
 
 def fetch_departments() -> list[Department]:
     with session_scope() as session:
-        rows = session.query(DepartmentModel).all()
+        # UPDATE後も旧DBでの画面表示順を維持する。
+        order = {item["id"]: i for i, item in enumerate(DEPARTMENTS_SEED)}
+        rows = session.query(DepartmentModel).order_by(
+            case(order, value=DepartmentModel.id, else_=len(order)), DepartmentModel.id,
+        ).all()
         return [
             Department(
                 id=row.id,
@@ -19,7 +26,7 @@ def fetch_departments() -> list[Department]:
                 color=row.color,
                 knowledgeCount=session.query(KnowledgeItemModel).filter_by(
                     department_id=row.id).count(),
-                quickAsks=session.get(OjtConfiguration, row.id).quick_asks,
+                quickAsks=session.get_one(OjtConfiguration, row.id).quick_asks,
             )
             for row in rows
         ]
@@ -37,7 +44,7 @@ def get_department(dept_id: str) -> Department | None:
             color=row.color,
             knowledgeCount=session.query(KnowledgeItemModel).filter_by(
                 department_id=row.id).count(),
-            quickAsks=session.get(OjtConfiguration, row.id).quick_asks,
+            quickAsks=session.get_one(OjtConfiguration, row.id).quick_asks,
         )
 
 

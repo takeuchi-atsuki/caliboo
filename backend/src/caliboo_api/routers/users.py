@@ -69,13 +69,12 @@ def create_user(payload: UserCreate, session: Session = Depends(get_session),
 @router.post("/{user_id}")
 def update_user(user_id: int, payload: UserUpdate, session: Session = Depends(get_session),
                 admin: User = Depends(require_admin)) -> dict:
-    user = session.get(User, user_id)
+    user = session.get(User, user_id, with_for_update=True)
     if user is None:
         raise HTTPException(404, "user not found")
     if user_id == admin.id and (not payload.active or payload.role != "admin"):
         raise HTTPException(409, "cannot disable or demote yourself")
-    set_department(session, user_id, payload.departmentId, admin.id)
-    state = session.get(AccountState, user_id)
+    state = set_department(session, user_id, payload.departmentId, admin.id)
     state.active = payload.active
     user.display_name = payload.displayName
     credentials_changed = (
@@ -98,7 +97,7 @@ def issue_password_reset_code(
     _admin: User = Depends(require_admin),
 ) -> dict:
     """管理者が本人確認後に伝えるコードを一度だけ返す。再発行で旧コードは失効。"""
-    user = session.get(User, user_id)
+    user = session.get(User, user_id, with_for_update=True)
     state = session.get(AccountState, user_id)
     if user is None or (state is not None and not state.active):
         raise HTTPException(404, "active user not found")

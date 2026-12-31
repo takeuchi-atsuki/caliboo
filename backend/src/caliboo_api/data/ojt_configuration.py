@@ -26,7 +26,7 @@ def configuration_view(session: Session, dept_id: str) -> OjtConfigurationView:
     department = session.get(Department, dept_id)
     if department is None:
         raise HTTPException(404, "department not found")
-    config = session.get(OjtConfiguration, dept_id)
+    config = session.get_one(OjtConfiguration, dept_id)
     messages = session.query(DepartmentMessage).filter_by(department_id=dept_id).order_by(
         DepartmentMessage.ordinal).all()
     knowledge = session.query(KnowledgeItem).filter_by(department_id=dept_id).order_by(
@@ -81,12 +81,12 @@ def update_configuration(session: Session, dept_id: str,
     if department is None:
         raise HTTPException(404, "department not found")
     # !NOTE: 比較と加算を同じUPDATEで行う。先にPythonで比較するだけでは同時保存を防げない。
-    changed = session.execute(update(OjtConfiguration).where(
+    changed = session.scalar(update(OjtConfiguration).where(
         OjtConfiguration.department_id == dept_id,
         OjtConfiguration.revision == payload.revision,
     ).values(quick_asks=payload.quickAsks, reply_guidance=payload.replyGuidance,
-             revision=OjtConfiguration.revision + 1))
-    if changed.rowcount != 1:
+             revision=OjtConfiguration.revision + 1).returning(OjtConfiguration.revision))
+    if changed is None:
         raise HTTPException(409, "configuration changed; reload before saving")
     _replace_content(session, department, payload)
     session.flush()

@@ -6,9 +6,22 @@ import os
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from typing import TypeVar
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ValidationError
+
+
+Output = TypeVar("Output", bound=BaseModel)
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    # !NOTE: 認証情報と資料は固定のHTTPSエンドポイント以外へ転送しない。
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urlopen = build_opener(_NoRedirect).open
 
 
 class LLMError(Exception):
@@ -77,8 +90,8 @@ def ollama_messages(instructions: str, content: str, schema: dict) -> list[dict]
     return [{"role": "system", "content": system}, {"role": "user", "content": content}]
 
 
-def _ollama_json(instructions: str, content: str, output_type: type[BaseModel],
-                 config: LLMSettings) -> BaseModel:
+def _ollama_json(instructions: str, content: str, output_type: type[Output],
+                 config: LLMSettings) -> Output:
     schema = strict_schema(output_type.model_json_schema())
     # !NOTE: ローカルに保存された別名がクラウドを指しても、Ollama自身に転送を拒否させる。
     local_model = config.model.removesuffix(":local") + ":local"
@@ -126,8 +139,8 @@ def serialize_materials(materials: dict) -> str:
     return content
 
 
-def generate_json(instructions: str, materials: dict, output_type: type[BaseModel],
-                  config: LLMSettings) -> BaseModel:
+def generate_json(instructions: str, materials: dict, output_type: type[Output],
+                  config: LLMSettings) -> Output:
     content = serialize_materials(materials)
     if config.provider == "ollama":
         return _ollama_json(instructions, content, output_type, config)

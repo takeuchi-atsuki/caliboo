@@ -1,0 +1,139 @@
+"""Gitの追跡対象または前回の配布目録から、検査済みのソースZIPを作る。"""
+
+import argparse
+from datetime import date
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import subprocess
+from tempfile import NamedTemporaryFile
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ".caliboo-sources.json"
+DIRECTORIES = {
+    ".codex", ".devcontainer", ".github", "backend", "frontend", "docs", "devel", "deploy",
+}
+TOP_LEVEL = {
+    "AGENTS.md", "BACKLOG.md", "CHANGELOG.md", "README.md", ".dockerignore",
+    ".gitattributes", ".gitignore",
+}
+REQUIRED = TOP_LEVEL | {
+    ".codex/skills/caliboo-strength-run/scripts/jobs.py",
+    ".github/workflows/ci.yaml",
+    "backend/pyproject.toml", "backend/constraints.txt", "backend/alembic.ini",
+    "backend/src/caliboo_api/main.py", "backend/src/caliboo_api/migrate.py",
+    "backend/src/caliboo_api/import_sqlite.py", "backend/src/caliboo_api/migrations/env.py",
+    "backend/src/caliboo_api/migrations/versions/0001_core.py",
+    "frontend/index.html", "frontend/package.json", "frontend/package-lock.json",
+    "frontend/vite.config.ts", "docs/installation.md", "docs/database.md",
+    "deploy/docker/backend.Dockerfile", "deploy/docker/frontend.Dockerfile",
+    "deploy/docker/compose.yaml", "deploy/docker/compose.shared.yaml",
+    "deploy/docker/compose-vars", "deploy/docker/init.sql", "deploy/docker/nginx.conf",
+    "deploy/docker/shared-access.sql", "deploy/docker/compose.tls-test.yaml",
+    "devel/ci-backend.sh", "devel/ci_migrate.py", "devel/ci_shared.py",
+    "devel/snapshot_sqlite.py",
+    "devel/caliboo.ps1", "devel/caliboo.sh", "devel/package.py", "devel/check-node.cjs",
+    "devel/setup.sh", "devel/windows/setup-windows.sh", "devel/dev-server.sh",
+    "devel/windows/dev-server-windows.sh", "devel/smoke.py",
+    "deploy/docker/compose.smoke.yaml", "deploy/docker/smoke/Dockerfile",
+    "deploy/docker/smoke/package.json", "deploy/docker/smoke/package-lock.json",
+    "deploy/docker/smoke/report.mjs",
+}
+# 外部通信の履歴、スクリーンショット等は含めず、合成サンプルの入力だけを配布する。
+EXAMPLES = {
+    "devel/poc_takeuchi/trace/report_payload.json",
+    "devel/poc_takeuchi/trace/diary_input.json",
+}
+EXCLUDED = {
+    ".git", ".venv", ".pytest_cache", ".mypy_cache", ".temp", ".vscode", "public",
+    "node_modules", "build", "dist", "coverage", "var", "__pycache__", "release",
+    "ssh_config", "settings.local.json", ".npmrc", "id_rsa", "id_ed25519", "secrets",
+}
+
+
+def allowed(name: str) -> bool:
+    path = PurePosixPath(name)
+    if (not path.parts or path.is_absolute() or ".." in path.parts or path.as_posix() != name
+            or "\\" in name or ":" in name or any(ord(c) < 32 for c in name)):
+        raise ValueError("不正な配布パスです")
+    if name not in TOP_LEVEL and path.parts[0] not in DIRECTORIES:
+        return False
+    if "trace" in path.parts and name not in EXAMPLES:
+        return False
+    for part in path.parts:
+        part = part.casefold()
+        if (part in EXCLUDED or part.startswith((".env", ".coverage"))
+                or part.endswith((".egg-info", ".local", ".pyc", ".tsbuildinfo", ".log",
+                                  ".key", ".pem", ".p12", ".pfx", ".dump", ".bak", ".zip"))
+                or ".sqlite" in part or ".db" in part):
+            return False
+    return True
+
+
+def files(root: Path) -> list[str]:
+    if (root / ".git").exists():
+        listing = subprocess.check_output(["git", "ls-files", "--cached", "-z"], cwd=root)
+        names = listing.decode("utf-8").split("\0")[:-1]
+    else:
+        # 配布先ではGitがなくても、配布されたファイルだけを再梱包できる。
+        names = list(json.loads((root / MANIFEST).read_text(encoding="utf-8")))
+    included = sorted(name for name in names if allowed(name))
+    missing = REQUIRED - set(included)
+    if missing:
+        raise ValueError(f"必須ファイルがありません {sorted(missing)}")
+    if len(included) != len({name.casefold() for name in included}):
+        raise ValueError("大文字・小文字を区別しない環境で重複するパスがあります")
+    for name in included:
+        path = root
+        for part in PurePosixPath(name).parts:
+            path = path / part
+            if path.is_symlink() or path.is_junction():
+                raise ValueError(f"リンクを配布できません {name}")
+        if not path.is_file():
+            raise FileNotFoundError(name)
+    return included
+
+
+def verify(archive: Path) -> None:
+    with ZipFile(archive) as package:
+        manifest = json.loads(package.read("Caliboo/" + MANIFEST))
+        expected = sorted(["Caliboo/" + name for name in [*manifest, MANIFEST]])
+        if sorted(package.namelist()) != expected or not REQUIRED.issubset(manifest):
+            raise ValueError("ZIPのファイル一覧が一致しません")
+        for name, digest in manifest.items():
+            if (not allowed(name)
+                    or hashlib.sha256(package.read("Caliboo/" + name)).hexdigest() != digest):
+                raise ValueError(f"ZIP内容の検査に失敗しました {name}")
+
+
+def build(root: Path = ROOT) -> Path:
+    paths = files(root)
+    directory = root / "release"
+    if directory.is_symlink() or directory.is_junction():
+        raise ValueError("出力先にリンクは使用できません")
+    directory.mkdir(exist_ok=True)
+    output = directory / f"{date.today():%Y%m%d}_Caliboo.zip"
+    with NamedTemporaryFile(dir=directory, suffix=".tmp", delete=False) as temp:
+        staging = Path(temp.name)
+    try:
+        hashes = {}
+        with ZipFile(staging, "w", compression=ZIP_DEFLATED) as package:
+            for name in paths:
+                content = (root / name).read_bytes()
+                hashes[name] = hashlib.sha256(content).hexdigest()
+                package.writestr("Caliboo/" + name, content)
+            package.writestr("Caliboo/" + MANIFEST, json.dumps(hashes, indent=2) + "\n")
+        verify(staging)
+        # !NOTE: 検査が完了した同一ファイルシステム上のZIPだけで前回の正常版を置換する。
+        os.replace(staging, output)
+    finally:
+        staging.unlink(missing_ok=True)
+    return output
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    print(build())

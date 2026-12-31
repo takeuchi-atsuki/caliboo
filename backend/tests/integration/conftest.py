@@ -1,12 +1,7 @@
-import os
-import tempfile
-from collections.abc import Iterator
-
 import pytest
 from fastapi.testclient import TestClient
 
 import caliboo_api.db as db
-from caliboo_api.db import bootstrap_db, init_engine
 from caliboo_api.main import app
 from caliboo_api.models import User
 
@@ -19,62 +14,11 @@ _SEED_PASSWORDS = {
 
 
 @pytest.fixture()
-def bootstrapped_db() -> Iterator[str]:
-    """FastAPIアプリを介さず、DB層(db.py/models.py/data/*.py)単体をテストするための
-    初期化済み一時SQLiteファイルを提供する。
-    """
-    fd, db_path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    os.unlink(db_path)
-
-    init_engine(db_path)
-    bootstrap_db()
-    try:
-        yield db_path
-    finally:
-        if os.path.exists(db_path):
-            os.unlink(db_path)
-
-
-@pytest.fixture()
-def user_ids(bootstrapped_db: str) -> dict[str, int]:
+def user_ids(bootstrapped_db) -> dict[str, int]:
     """データ層(`data/*.py`)を直接呼ぶテストが、シード済みユーザーの
     `login_id → id`を引けるようにする。"""
     with db.session_scope() as session:
         return {user.login_id: user.id for user in session.query(User).all()}
-
-
-@pytest.fixture()
-def app_client() -> Iterator[TestClient]:
-    """1つの一時SQLiteファイル・1回のlifespanを、複数のTestClientで共有するための土台。
-
-    !NOTE: `CALIBOO_SQLITE_PATH`環境変数も合わせて設定するのは、`with TestClient(app)`が
-           発火させるアプリのlifespan内でも`init_engine()`が呼ばれるため(`main.py`参照)。
-           ログインIDごとにCookie jarを分けた複数クライアント(`client`/`admin_client`/
-           `other_member_client`/`anonymous_client`)が必要なため、この`with`ブロックの
-           中でだけ追加の`TestClient(app)`(`with`無し)を作る(`login_as`参照)。
-           `with TestClient(app)`を複数回使うとlifespanが複数回発火し、一時DBを
-           複数回bootstrapしようとして共有できなくなる。
-    """
-    fd, db_path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    os.unlink(db_path)
-
-    previous_path = os.environ.get("CALIBOO_SQLITE_PATH")
-    os.environ["CALIBOO_SQLITE_PATH"] = db_path
-    try:
-        init_engine(db_path)
-        bootstrap_db()
-
-        with TestClient(app) as test_client:
-            yield test_client
-    finally:
-        if previous_path is None:
-            os.environ.pop("CALIBOO_SQLITE_PATH", None)
-        else:
-            os.environ["CALIBOO_SQLITE_PATH"] = previous_path
-        if os.path.exists(db_path):
-            os.unlink(db_path)
 
 
 def _login(login_id: str) -> TestClient:
