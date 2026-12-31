@@ -68,6 +68,19 @@ class DistributionTests(TestCase):
             self.assertTrue(content.endswith("/devel/poc_takeuchi/trace/home_after.png)"))
         self.assertIn("![image]", (self.root / "docs/database.md").read_text(encoding="utf-8"))
 
+    def test_repackaging_keeps_identical_hashes_under_a_path_with_spaces(self):
+        profile = "devel/poc_takeuchi/profile/README.md"
+        (self.root / profile).parent.mkdir(parents=True)
+        (self.root / profile).write_text("[review](trace/review.json)", encoding="utf-8")
+        (self.root / MANIFEST).write_text(json.dumps([*REQUIRED, profile]), encoding="utf-8")
+        destination = self.root / "expanded folder"
+        with ZipFile(build(self.root)) as original:
+            original.extractall(destination)
+            with ZipFile(build(destination / "Caliboo")) as copy:
+                self.assertEqual(
+                    original.read("Caliboo/" + MANIFEST), copy.read("Caliboo/" + MANIFEST),
+                )
+
     def test_snapshot_includes_wal_keeps_source_and_refuses_overwrite(self):
         path = self.root / "original.db"
         destination = self.root / "snapshot.db"

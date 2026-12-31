@@ -10,6 +10,7 @@ import posixpath
 import re
 import subprocess
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
@@ -108,6 +109,9 @@ def distribution_content(root: Path, name: str) -> bytes:
                "118a87e4ab6a9f2f1d28c57ae0cc1306b9ce4c81/")
 
     def trace(match: re.Match[str]) -> str:
+        link = urlsplit(match[2])
+        if link.scheme or link.netloc:
+            return match[0]
         target = posixpath.normpath(posixpath.join(posixpath.dirname(name), match[2]))
         if (target.startswith("devel/poc_takeuchi/") and "/trace/" in target
                 and target not in EXAMPLES):
