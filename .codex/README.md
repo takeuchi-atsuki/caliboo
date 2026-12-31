@@ -20,7 +20,7 @@ Claude専用の環境変数・skillOverrides・plansDirectoryは削除した。�
 python3 -m pytest .codex/hooks/ -q
 ```
 
-設定を反映するには新しいCodexセッションを開始する。スキル一覧に5件の`caliboo-*`があることと、`/hooks`の登録を確認する。PoCの実行・API投入は設定移行の検証には含めない。
+設定を反映するには新しいCodexセッションを開始する。スキル一覧の`caliboo-*`を[skills/](skills/)内の各`SKILL.md`と照合し、`/hooks`の登録を確認する。PoCの実行・API投入は設定移行の検証には含めない。
 
 ## 仕様参照
 
