@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1270" viewBox="0 0 1360 1270" role="img" aria-labelledby="t d">
+<title id="t">Caliboo アーキテクチャ</title><desc id="d">アプリの全体構成、強み解析PoC、およびmanual・openai・ollamaによる実日報の強み解析。</desc>
+<rect width="1360" height="1270" fill="#ffffff"/><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#42546b"/></marker></defs>
+<text x="40" y="48" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="28" font-weight="700" text-anchor="start">Caliboo アーキテクチャ</text>
+<text x="40" y="91" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="22" font-weight="700" text-anchor="start">全体構成</text>
+<rect x="40" y="120" width="180" height="80" rx="9" fill="#f5f6f8" stroke="#8491a2" stroke-width="1.5"/>
+<text x="130" y="166" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">ブラウザ</text>
+<rect x="270" y="120" width="240" height="80" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="390" y="154" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">フロントエンド</text>
+<text x="390" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">React / TypeScript / MUI</text>
+<rect x="560" y="120" width="220" height="80" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="670" y="154" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">apiClient.ts</text>
+<text x="670" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">Cookie認証</text>
+<rect x="830" y="120" width="240" height="80" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="950" y="154" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">FastAPI / Uvicorn</text>
+<text x="950" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">認証・認可</text>
+<rect x="1120" y="120" width="200" height="80" rx="9" fill="#f2edfa" stroke="#987fc1" stroke-width="1.5"/>
+<text x="1220" y="154" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">SQLAlchemy</text>
+<text x="1220" y="178" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">SQLite</text>
+<path d="M220 160H270" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M510 160H560" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M780 160H830" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1070 160H1120" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="280" y="227" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="15" font-weight="400" text-anchor="start">開発時はViteが /api をFastAPIに転送</text>
+<text x="40" y="277" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="22" font-weight="700" text-anchor="start">強み解析PoC</text>
+<rect x="40" y="310" width="230" height="75" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="155" y="341.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">台本・模擬データ</text>
+<text x="155" y="365.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">タスク・日報・レビュー</text>
+<rect x="320" y="310" width="230" height="75" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="435" y="341.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">Fan-in</text>
+<text x="435" y="365.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">ルールベース解析</text>
+<rect x="600" y="310" width="250" height="75" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="725" y="341.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">解析結果を比較</text>
+<text x="725" y="365.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">/strengths/poc</text>
+<rect x="940" y="310" width="380" height="75" rx="9" fill="#f5f6f8" stroke="#8491a2" stroke-width="1.5"/>
+<text x="1130" y="341.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">Codexセッション</text>
+<text x="1130" y="365.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">生成・独立解析</text>
+<path d="M270 347H320" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M550 347H600" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1130 385V410H435V385" fill="none" stroke="#42546b" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+<text x="688" y="431" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="15" font-weight="400" text-anchor="middle">外部生成run・独立解析を /api/poc/runs/import に投入</text>
+<text x="40" y="491" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="22" font-weight="700" text-anchor="start">実日報の強み解析</text>
+<rect x="40" y="530" width="240" height="80" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="160" y="564" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">提出済みの日報・課題</text>
+<text x="160" y="588" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">講師コメント</text>
+<rect x="340" y="530" width="260" height="80" rx="9" fill="#f2edfa" stroke="#987fc1" stroke-width="1.5"/>
+<text x="470" y="564" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">材料のスナップショット</text>
+<text x="470" y="588" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">永続ジョブ</text>
+<path d="M280 570H340" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="40" y="680" width="350" height="85" rx="9" fill="#f5f6f8" stroke="#8491a2" stroke-width="1.5"/>
+<text x="215" y="716.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">manual（既定）</text>
+<text x="215" y="740.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">Codexセッションで解析</text>
+<rect x="40" y="840" width="350" height="85" rx="9" fill="#edf8f3" stroke="#6aa88b" stroke-width="1.5"/>
+<text x="215" y="876.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">openai / ollama</text>
+<text x="215" y="900.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">アプリ内ワーカーで自動処理</text>
+<rect x="460" y="840" width="310" height="85" rx="9" fill="#f5f6f8" stroke="#8491a2" stroke-width="1.5"/>
+<text x="615" y="876.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">OpenAI Responses API</text>
+<text x="615" y="900.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">またはローカルOllama</text>
+<rect x="850" y="680" width="235" height="85" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="967.5" y="716.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">結果を検証</text>
+<text x="967.5" y="740.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">引用・出力の形式</text>
+<rect x="1130" y="680" width="190" height="85" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="1225" y="716.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">講師が確認</text>
+<text x="1225" y="740.5" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">承認・見送り</text>
+<rect x="1130" y="840" width="190" height="70" rx="9" fill="#eff5ff" stroke="#7d9bc3" stroke-width="1.5"/>
+<text x="1225" y="869" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">承認済みを表示</text>
+<text x="1225" y="893" fill="#182a40" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="18" font-weight="400" text-anchor="middle">/strengths</text>
+<path d="M470 610V635H215V680" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M390 722H850" fill="none" stroke="#42546b" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+<path d="M470 610V660H20V882H40" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M390 882H460" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M770 882H967V765" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1085 722H1130" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1225 765V840" fill="none" stroke="#42546b" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="450" y="701" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="15" font-weight="400" text-anchor="start">解析結果を手動取込</text>
+<text x="640" y="823" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="15" font-weight="400" text-anchor="middle">推論</text>
+<text x="40" y="981" fill="#394d64" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="17" font-weight="400" text-anchor="start">ollama は強み解析ジョブのみ自動処理。openai は強み解析と課題案などを自動処理します。</text>
+<text x="40" y="1014" fill="#394d64" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="17" font-weight="400" text-anchor="start">強みの候補は、どのモードでも講師が確認してから本人に表示します。</text>
+<text x="40" y="1068" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="16" font-weight="400" text-anchor="start">破線：Codexセッションからの手動投入</text>
+<text x="40" y="1103" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="16" font-weight="400" text-anchor="start">PoCの結果と実日報の強み候補は別々に管理します。</text>
+<text x="40" y="1185" fill="#485a70" font-family="Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="16" font-weight="400" text-anchor="start">AI設定の詳細は docs/ai-provider.md と docs/ai-worker.md を参照</text>
+</svg>

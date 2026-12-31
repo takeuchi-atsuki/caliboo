@@ -1,5 +1,9 @@
 # Caliboo アーキテクチャ概要
 
+Calibooは、新人研修の学習記録・相談・課題と講師による育成支援を扱うアプリケーションです。フロントエンド、API、データ保存、強み解析の処理経路を次の図に示します。
+
+![Calibooのアーキテクチャ図](architecture.svg)
+
 資格勉強を独立アプリExaで試す構成では、共通ナビとホームは資格・科目を指定したリンクを表示し、演習結果をCalibooのバックエンドや強み解析に送る経路は設けない。[Exaとの試験連携](screens/study.md)
 
 !NOTE: パスワード再設定は既存の`users`に列を増やさず、追加の`password_resets`・`password_reset_attempts`テーブルで管理する。既存SQLiteには`create_all()`で新テーブルだけを追加でき、旧DBを破壊しない。コードの平文は保存せず、管理者への発行レスポンスだけで返す。詳細は[ログイン画面仕様](screens/login.md)を参照。
@@ -8,9 +12,7 @@
 
 ## 目的
 
-新人研修向けパーソナライズ学習ツール「Caliboo」のフロントエンド6画面（デザインカンプ由来）と、それを動かすためのダミーバックエンドAPIを実装する。
-
-!NOTE: 課題演習画面(`/assignments`、`docs/screens/assignment.md`)はデザインカンプ由来ではなく、後から追加した7画面目。
+日報、OJT相談、資格勉強、課題演習と強み解析を通じて、新人の学習と講師の育成を支援する。
 
 ## 全体構成
 
@@ -22,11 +24,13 @@ backend/   FastAPI（SQLiteでDB永続化するAPI）
 docs/      本ディレクトリ（仕様書）
 ```
 
-バックエンドはSQLiteでDB永続化を行う。DB本体は`backend/var/caliboo.db`(`CALIBOO_SQLITE_PATH`環境変数で変更可能)に保存され、アプリ起動時(`main.py`の`lifespan`)に`init_engine()`→`bootstrap_db()`でテーブル作成・初回シード投入を行う。`POST /api/report`等の書き込み系エンドポイントは、DBの`reports`テーブルへINSERTする。`GET /api/report/history`により、提出済み日報の全文(Keep/Problem/Try/きもち/きもちコメント)を一覧取得できる。下書き(`status: "draft"`)は`GET /api/report/drafts`で一覧取得・`DELETE /api/report/drafts/{id}`で削除でき、一覧から選んだ内容をフロントのフォームへ反映することで編集を実現している(専用の更新APIは無く、編集後の再保存も既存の`POST /api/report`への新規INSERTで行う。詳細は`docs/screens/report.md`を参照)。
+バックエンドはSQLiteにデータを保存する。既定のDBは`backend/var/caliboo.db`で、`CALIBOO_SQLITE_PATH`で変更できる。起動時に`init_engine()`と`bootstrap_db()`がテーブルを作成し、初回シードを投入する。
+
+日報は`POST /api/report`で保存する。提出済み履歴は`GET /api/report/history`でも取得でき、画面ではページ取得と詳細取得を使う。下書きは`GET /api/report/drafts`で一覧取得し、`DELETE /api/report/drafts/{id}`で削除する。編集後の再保存は新規INSERTとなる。詳細は[日報画面仕様](screens/report.md)を参照。
 
 課題演習機能(`assignments`/`assignment_submissions`テーブル)は、講師による課題(タイトル・課題文)の作成、新入社員によるテキスト回答の提出、講師によるコメントフィードバックという一連のワークフローを永続化する(詳細は`docs/screens/assignment.md`を参照)。個人宛ての課題は`assignment_recipients`(課題ごとに0〜1行。行なし=全員宛て)で配信先と講師のひとことを持つ。AIの課題案は`assignment_proposals`に生成時の内容・分析した材料・生成器名を記録し、配信すると作成した課題を`assignment_id`で指す。既定の生成は`services/assignment_proposal/`のルールベース生成器(`RuleBasedProposalGenerator`)で行い、強み解析PoCの`providers.py`と同じくProtocolで差し替え可能にしている。
 
-!NOTE: MySQL/PostgreSQL等の外部DBMSではなくSQLiteを選んだ理由は、DevContainerだけで完結し追加のミドルウェアインストールが不要な点(移植性)、依存関係を最小限に保つ方針、および今回のスコープが「デザイン案の動作確認」であり本格的な同時接続・スケールを想定しないためである。
+!NOTE: SQLiteはDev Container内で完結し、追加のDBサーバーを必要としないため採用した。本格的な同時接続やスケールは当初の対象外である。
 
 !TIP: モック定数は削除せず`backend/src/caliboo_api/data/seed/`配下に保持し、`bootstrap_db()`の初回シード投入元、およびテストの固定データとして共用している(シードデータとテストフィクスチャの二重管理を避けるため)。シード投入は`departments`テーブルが空の場合のみ行われるため、既存の`caliboo.db`ファイルが残っている限り再投入されない(`assignments`/`assignment_submissions`等、後から追加したテーブルも同じ単一ゲートの対象で、テーブル自体は`create_all`で作られてもシードは投入されない)。ローカルのシード内容を最新化したい場合は`backend/var/caliboo.db`を削除してから再起動する。(例: AIの課題案の確認用に追加した新入社員ハルカとその日報(`report_seed.py`)は、DBを作り直すまで入らない)
 
@@ -73,9 +77,9 @@ services/poc_strength/
 
 !NOTE: 独立したPoCサービスではなく既存の`caliboo_api`へ同居させたのは、FastAPI+SQLite+テスト規約(spec/impl分離)をそのまま使えて、devcontainer・CI・デプロイ経路を追加せずに済むため。PoCの規模に対して別サービスを立てる利点が無いと判断した。
 
-!NOTE: 「生成」を担うエージェント(Run Task / OJT Trainer / 3職種レビュー)は、実行時に外部LLM APIを呼ばず、開発時にClaudeがペルソナ別に執筆した台本(`data/poc_persona_scripts.py`)を返す`AuthoredMockProvider`として実装している。このdevcontainerには`claude` CLIバイナリが無く(VS Code拡張としてのみ導入されている)、アプリケーションから実行時にClaudeを呼び出す経路が存在しないため。基本仕様書§6が求めるプロバイダ非依存の抽象化層(`providers.py`)は用意してあり、実LLM連携へ差し替える際は実装を追加するだけで済む。その際は`POST /api/poc/runs`の非同期化(基本仕様書§6が想定するジョブ投入+ポーリング)もあわせて必要になる。
+!NOTE: PoCの`AuthoredMockProvider`は`data/poc_persona_scripts.py`の台本を返し、外部LLM APIを呼ばない。生成と解析は`providers.py`のインターフェースで分離する。PoCへ実LLM連携を追加する場合は、`POST /api/poc/runs`の非同期化も検討する。
 
-!NOTE: 上記の制約は「強み解析PoCのアプリ実行時にLLMを呼ぶ経路が無い」ことのみを述べており、「開発セッションのClaude自身が生成を担い、結果をアプリへ投入する」経路までは塞いでいない。`POST /api/poc/runs/import`(`.claude/skills/caliboo-strength-run/`から起動)がその経路で、Claude Codeセッションが4種のエージェント定義(`.claude/agents/strength-*.md`)としてRun Task・OJT Trainer・3職種レビュー・解析を演じ、組み立てたtrajectory・日報・レビューを投入する。
+!NOTE: 外部セッションで生成したtrajectory・日報・レビューと独立解析結果は`POST /api/poc/runs/import`で投入できる。PoCでの生成と実日報ジョブの処理は別の経路である。
 
 サーバー側はFan-in統合以降(`services/poc_strength/pipeline.py`の`_assemble_run()`)を台本経由と共有するため、解析(`RuleBasedAnalysisProvider`)・確信度・循環評価回避の境界はいずれも変わらない。解析エージェント(`strength-analyst`)の結果はルールベース解析とは別に`trace.externalAnalysis`へ格納し、突き合わせ材料として保持する(仕様書§2「評価者の分離」)。
 
@@ -83,7 +87,7 @@ services/poc_strength/
 
 !NOTE: 解析(④)だけは台本を返すのではなく、入力テキストから根拠を抽出して確信度・判定・Will-Skill象限を算出する実際のルールベースエンジンとして実装している。基本仕様書が抽象化層を求めた最大の動機が「解析だけ別モデルに差し替える」ことであるため、解析も`AnalysisProvider`インターフェースの内側に置いている(現在の実装は`RuleBasedAnalysisProvider`)。
 
-!NOTE: 確信度は、キーワードの出現回数ではなく「独立した裏付けの種類数(軌跡/日報/レビューのうち何種類から裏付けられたか)」だけで決める。出現回数を主軸にすると、記述量が多い人ほど確信度が高くなり、「根拠の強さ」ではなく「文章の長さ」を測ることになるため。この設計により、基本仕様書§10で未決だった「評価保留のconfidenceしきい値」が3値の表(`skill_catalog.py`)として確定した。
+!NOTE: PoCの確信度は軌跡・日報・レビューの裏付けの種類数で決める。記述量による偏りを避けるためで、しきい値は`skill_catalog.py`に定義する。
 
 !NOTE: 解析には`injectedPersona`(検証用に注入した既知の強み)と`skillHint`(タスク定義が持つSFIAコード)を渡さない。答えに相当する情報を解析自身が読めると、基本仕様書§8(a)の検証が自明に通ってしまい、パイプラインの健全性を測る独立した検査として機能しなくなるため(循環評価の回避)。この境界は`tests/unit/test_poc_strength_data_impl.py`で「`injectedPersona`を書き換えても解析結果が変わらない」ことを確認して担保している。
 
@@ -94,9 +98,9 @@ services/poc_strength/
 - React + TypeScript + Vite: デザインカンプの`sc-for`/`sc-if`繰り返し・条件表示をReactのコンポーネント・stateに素直にマッピングできるため採用。
 - MUI(`@mui/material`): 業務ロジックと密結合したUI要素(資格勉強クイズの選択肢、OJT課カード等)を含む全コンポーネントで採用する。キーボード操作対応・フォーカス管理・フォーカスリング表示を自前実装すると都度作り込みが必要になるため、標準でこれらを備えるUIライブラリに委ねる方針とした。
 - 色・角丸のデザイントークン(`src/styles/tokens.css`のCSS変数)は単一の色ソースとして維持し、`src/theme.ts`の`createAppTheme(mode)`から参照する。`palette.accent`は`var(--color-*)`のままモード分岐が不要だが、`palette.text`/`palette.background`はMUI内部が`alpha()`等の色演算に使うため、CSS変数参照ではなくモードごとに異なる実値をハードコードする例外としている(詳細は`src/theme.ts`のコメント参照)。
-- ダークモード対応: `tokens.css`は`:root`(ライト)に加え`[data-theme="dark"]`セレクタでダーク版のCSS変数を持つ。`<html>`要素の`data-theme`属性で切り替わり、`components/theme/ThemeModeProvider.tsx`が初期値の決定(localStorage優先、無ければOS設定`prefers-color-scheme`に追従)・切替・永続化を担う。初期表示後も、まだ手動でモードを選択していない間はOS設定のライブ変更(`matchMedia`の`change`イベント)に追従し続けるが、一度でも手動選択(localStorageへの保存)が行われた後は、OS設定が変化してもそれを無視し明示選択を維持する。
+- ダークモードは`tokens.css`の`[data-theme="dark"]`で配色を切り替える。`ThemeModeProvider.tsx`は保存済みの手動選択を優先し、未選択時はOS設定とその変更に追従する。
 - ログイン状態: `components/auth/AuthProvider.tsx`が起動時に`GET /api/auth/me`でログイン中のユーザーを取得し、`useAuth()`で各画面へ提供する。`components/auth/RequireAuth.tsx`が`/login`以外の全ルートを保護する。APIが401を返した場合(セッション期限切れ等)は`lib/apiClient.ts`の401ハンドラ経由で未ログイン状態へ戻し、`/login`へ遷移させる(`/api/auth/*`自体の401は、ログイン失敗の表示と競合させないため対象外)。
-- 日報入力内容の自動保存: `features/report/reportAutosave.ts`がlocalStorage(キー`caliboo:report-autosave`)への読み書きを担う。プライベートモード等でlocalStorageが例外を投げても日報の入力・送信という本来の機能を止めないよう、読み書きをすべて`try/catch`で囲み失敗時は「自動保存なし」として扱う(テーマ設定は表示設定の保持のみで、`try/catch`は入れていない)(仕様は`docs/screens/report.md`「入力内容の自動保存・復元」参照)。
+- 日報の自動保存は`features/report/reportAutosave.ts`がlocalStorageの`caliboo:report-autosave`を扱う。読み書きに失敗しても入力・送信は継続する。詳細は[日報画面仕様](screens/report.md)を参照。
 - Tailwind CSSは採用しない。アクセントカラー・角丸のユーティリティクラス生成という役割はMUIのテーマ機能と重複するため、`devDependencies`・`postcss.config.js`のプラグイン登録を外している。`tailwind.config.ts`/`postcss.config.js`のファイル自体はビルドに関与しない状態で残置されている(削除コマンドの実行権限上の制約による)。
 - React Router: 画面間遷移（ホーム→強み/日報/課題/OJT/資格勉強）をURLベースで表現するため採用。
 
@@ -149,7 +153,7 @@ services/poc_strength/
 
 追加モデルは `extension_models.py` に集約する。既存DBに破壊的な列変更をせず、`account_states`・`department_history`・`login_attempts`・`user_progress_categories`・`quiz_successes`・`ojt_threads/messages`・`agent_jobs`・`strength_candidates/evaluations`・`proposal_revisions/automation`・`submission_scores`を作成する。既存ユーザーの状態と共有進捗は起動時に欠けた行だけ移行し、変更済み行は上書きしない。アイコン補正と独自画像問題追加も既存DBへ適用する。この拡張のためにDBを削除する必要はない。
 
-強み解析は永続ジョブで管理する。既定のmanualモードはCodexセッション連携、明示設定したopenaiモードはアプリ内の非同期ワーカーから外部APIを使う。`data/agent_jobs.py`がスナップショットとハッシュによる重複防止、`routers/development.py`が検証・状態更新・講師承認を担う。課題再生成は `routers/proposal_agent.py` で旧版との整合性を確認する。読み込み中の画面切替による古い応答の混入を `useResource`・`useOjt`・`useQuiz` で防ぐ。
+強み解析は永続ジョブで管理する。既定のmanualモードはCodexセッションで結果を取り込む。明示設定したopenaiモードは非同期ワーカーから外部APIを使い、ollamaモードはローカルモデルで強み解析ジョブを処理する。`data/agent_jobs.py`がスナップショットと重複防止、`routers/development.py`が検証・状態更新・講師承認を担う。課題再生成は`routers/proposal_agent.py`で旧版との整合性を確認する。画面切替時の古い応答は`useResource`・`useOjt`・`useQuiz`で防ぐ。
 
 実日報の強み解析入力は `schemas/strength_materials.py` の `StrengthAnalysisMaterials` を正本とし、`services/strength_materials.py` で旧形式の変換と検証を行う。新規ジョブは版付きの材料を保存してハッシュ化し、詳細・評価材料の取得と結果取込でも検証する。原文を変えずに出典と役割を固定し、日報の保存用スキーマから解析用の入力契約を分離する。旧ジョブは保存済みスナップショットから変換するため、DB移行・再シードは不要。詳細は [強み解析入力の仕様](strength-analysis-input.md) を参照。
 
