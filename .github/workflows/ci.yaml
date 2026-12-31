@@ -33,8 +33,8 @@ jobs:
       - name: Check types, dependencies and security
         working-directory: backend
         run: |
-          python -m flake8 src tests ../devel/{package,smoke,snapshot_sqlite,test_package,ci_migrate,ci_shared,poc_takeuchi/sql/run}.py
-          python -m mypy src ../devel/{package,smoke,snapshot_sqlite,test_package,ci_migrate,ci_shared,poc_takeuchi/sql/run}.py
+          python -m flake8 src tests ../devel/{package,smoke,snapshot_sqlite,test_package,ci_migrate,ci_shared,ci_shared_client,poc_takeuchi/sql/run}.py
+          python -m mypy src ../devel/{package,smoke,snapshot_sqlite,test_package,ci_migrate,ci_shared,ci_shared_client,poc_takeuchi/sql/run}.py
           python -m bandit -q -r src
           python -m pip check
           python -m pip_audit --local --skip-editable --progress-spinner off
@@ -137,7 +137,7 @@ jobs:
           docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.yaml -f .devcontainer/compose.devcontainer.yaml config -q
       - name: Build, extract, submit a synthetic report and verify it after restart
         run: python devel/smoke.py
-      - name: Verify TLS and runtime grants on a disposable server
+      - name: Verify TLS, runtime grants and five concurrent developer accounts
         run: python devel/ci_shared.py
 
   deploy:

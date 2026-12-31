@@ -37,6 +37,7 @@ REQUIRED = TOP_LEVEL | {
     "deploy/docker/compose-vars", "deploy/docker/init.sql", "deploy/docker/nginx.conf",
     "deploy/docker/shared-access.sql", "deploy/docker/compose.tls-test.yaml",
     "devel/ci-backend.sh", "devel/ci_migrate.py", "devel/ci_shared.py",
+    "devel/ci_shared_client.py",
     "devel/snapshot_sqlite.py",
     "devel/caliboo.ps1", "devel/caliboo.sh", "devel/package.py", "devel/check-node.cjs",
     "devel/setup.sh", "devel/windows/setup-windows.sh", "devel/dev-server.sh",
