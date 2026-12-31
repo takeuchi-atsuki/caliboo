@@ -74,7 +74,7 @@ jobs:
       - run: npm ci
       - run: npm audit
       - run: npm run lint
-      - run: npm run test:coverage -- --maxWorkers=4
+      - run: npm run test:coverage
       - run: npm run build
 
   package:

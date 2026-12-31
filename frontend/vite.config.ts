@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig({
@@ -32,6 +33,8 @@ export default defineConfig({
    *        指定し、Node組み込み側を無効化してjsdomのlocalStorageが使われるようにしている。
    */
   test: {
+    // !NOTE: PostgreSQL と同じ PC で多数の jsdom が競合し、画面テストが時間切れになるのを防ぐ。
+    maxWorkers: Math.min(4, availableParallelism()),
     environment: "jsdom",
     environmentOptions: {
       jsdom: {
