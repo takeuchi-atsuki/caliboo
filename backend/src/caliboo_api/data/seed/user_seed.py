@@ -7,28 +7,11 @@
 """
 
 USERS_SEED = [
-    {
-        "login_id": "yuki",
-        "password": "caliboo-yuki",
-        "display_name": "ユウキ",
-        "role": "member",
-    },
-    {
-        "login_id": "sora",
-        "password": "caliboo-sora",
-        "display_name": "ソラ",
-        "role": "member",
-    },
-    {
-        "login_id": "haruka",
-        "password": "caliboo-haruka",
-        "display_name": "ハルカ",
-        "role": "member",
-    },
-    {
-        "login_id": "sensei",
-        "password": "caliboo-sensei",
-        "display_name": "佐藤先生",
-        "role": "admin",
-    },
+    {"login_id": login_id, "password": f"caliboo-{login_id}", "display_name": name, "role": role}
+    for login_id, name, role in (
+        ("yuki", "ユウキ", "member"),
+        ("sora", "ソラ", "member"),
+        ("haruka", "ハルカ", "member"),
+        ("sensei", "佐藤先生", "admin"),
+    )
 ]

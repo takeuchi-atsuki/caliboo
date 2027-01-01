@@ -1,0 +1,10 @@
+services:
+  browser:
+    profiles: [smoke]
+    build:
+      context: ./smoke
+    shm_size: 1gb
+    init: true
+    depends_on:
+      frontend:
+        condition: service_started

@@ -1,0 +1,8 @@
+**
+!server/
+server/**
+!server/start.sh
+!server/pg_hba.conf
+!server/pg_hba-tls.conf
+!server/init.sql
+!shared-access.sql

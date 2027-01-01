@@ -1,0 +1,26 @@
+# ホストごとのクライアント。共有DBへのDDLはGitHub Actionsからだけ実行する。
+name: caliboo-shared
+services:
+  backend:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/backend.Dockerfile
+    secrets: [application_url]
+    environment:
+      CALIBOO_DATABASE_URL_FILE: /run/secrets/application_url
+      CALIBOO_SHARED: "true"
+      CALIBOO_DEMO_SEED: "false"
+      CALIBOO_COOKIE_SECURE: "${CALIBOO_COOKIE_SECURE:-false}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+  frontend:
+    extends:
+      file: compose.yaml
+      service: frontend
+secrets:
+  application_url:
+    environment: CALIBOO_DATABASE_URL

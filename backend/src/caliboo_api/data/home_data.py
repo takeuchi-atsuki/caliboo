@@ -50,9 +50,9 @@ def fetch_home_summary(user_id: int) -> HomeSummary:
            (`おかえり、{name}さん！今日の振り返りをしよう`)で組み立てる。
     """
     with session_scope() as session:
-        user = session.get(User, user_id)
-        profile = session.query(HomeProfile).filter(HomeProfile.user_id == user_id).first()
-        certification = session.get(Certification, profile.certification_id)
+        user = session.get_one(User, user_id)
+        profile = session.query(HomeProfile).filter(HomeProfile.user_id == user_id).one()
+        certification = session.get_one(Certification, profile.certification_id)
 
         return HomeSummary(
             user=HomeUser(name=user.display_name, streakDays=profile.user_streak_days),

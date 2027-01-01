@@ -149,7 +149,7 @@ class ChunkAnalysis:
         self.context = context
         self.config = config
         self.checkpoints = checkpoints
-        self.record_background = {}
+        self.record_background: dict[str, list[int]] = {}
         self.ai_records = ai_records
 
     def materials(self, refs: list[int], context_only=()) -> dict:
@@ -256,7 +256,8 @@ class ChunkAnalysis:
         return list(records.values())
 
     def map_records(self, groups: list[list[int]]) -> list[MapObservations]:
-        nodes, pending = [], []
+        nodes: list[MapObservations] = []
+        pending: list[int] = []
         for refs in groups:
             background = [r for r in refs if not self.registry[r].source["evidenceEligible"]]
             if len(background) <= 4 and sum(len(self.registry[r].text) for r in background) <= 1000:
@@ -283,7 +284,7 @@ class ChunkAnalysis:
 
     def remember_caveats(self, nodes: list[MapObservations]) -> None:
         # Keep内で別の区間にあった留保も、同じ記録の観測に結び付ける。
-        observed = defaultdict(dict)
+        observed: defaultdict[str, dict[int, None]] = defaultdict(dict)
         for node in nodes:
             for ref in node.contextRefs:
                 observed[self.registry[ref].record][ref] = None

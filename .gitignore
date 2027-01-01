@@ -6,6 +6,19 @@ __pycache__/
 *.egg-info/
 .venv
 
+# Local data, packaging and tooling
+backend/var/
+release/
+*.db
+*.db-*
+*.sqlite*
+*.dump
+*.pem
+*.key
+.env
+.env.*
+.mypy_cache/
+
 # Frontend
 node_modules/
 dist/

@@ -75,7 +75,7 @@ python -m venv .venv
 .\.venv\Scripts\python devel/windows/serve_local_llm.py --ollama "$env:LOCALAPPDATA\Programs\Caliboo-Ollama\0.40.19\ollama.exe"
 ```
 
-端末2でモデルを取得し、一時SQLiteにサンプル日報を1件提出する。検証機ではモデルも取得済みなので、Pythonの2コマンドで短文と長文を再検証できる。
+端末2でモデルを取得し、[ローカルのテスト専用 PostgreSQL](installation.md) に用意した一時スキーマにサンプル日報を1件提出する。検証機ではモデルも取得済みなので、Pythonの2コマンドで短文と長文を再検証できる。
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:11434/api/pull -Method Post -ContentType application/json -Body '{"model":"qwen3.5:4b-q4_K_M","stream":false}' -TimeoutSec 1800

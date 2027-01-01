@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.auth.deps import get_current_user
-from caliboo_api.db import get_session
+from caliboo_api.db import lock_user, get_session
 from caliboo_api.extension_models import QuizSuccess, UserProgress
 from caliboo_api.models import Certification, HomeProfile, QuizQuestion as QuestionModel, User
 
@@ -43,6 +43,7 @@ def answer_quiz(payload: QuizAnswerRequest, user: User = Depends(get_current_use
     if payload.selectedIndex >= len(record.choices):
         raise HTTPException(422, "choice index out of range")
     correct_answer = payload.selectedIndex == record.correct_index
+    lock_user(session, user.id)
     record_attempt(session, user.id, record.id, payload.selectedIndex, correct_answer)
     if correct_answer:
         session.execute(insert(QuizSuccess).values(
@@ -56,7 +57,7 @@ def answer_quiz(payload: QuizAnswerRequest, user: User = Depends(get_current_use
                  QuestionModel.category == category.category_id).count()
         category.percent = round(correct * 100 / total) if total else 0
     profile = session.query(HomeProfile).filter_by(user_id=user.id).one()
-    certification = session.get(Certification, profile.certification_id)
+    certification = session.get_one(Certification, profile.certification_id)
     total = session.query(QuestionModel).count()
     correct = session.query(QuizSuccess).filter_by(user_id=user.id).count()
     certification.achievement_percent = round(correct * 100 / total) if total else 0

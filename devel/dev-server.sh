@@ -10,7 +10,7 @@
 # 環境変数:
 #   PYTHON  バックエンドの起動に優先して使うPythonコマンド(setup.sh と同じ指定)
 
-set -uo pipefail
+set -euo pipefail
 
 # ----------------------------------------
 # パス解決
@@ -52,29 +52,62 @@ if [ ! -x "$repo_root/frontend/node_modules/.bin/vite" ]; then
 fi
 
 # ----------------------------------------
-# 停止処理（Ctrl+C 等での一括クリーンアップ）
+# ローカルの既定DBのみ適用する。共有DBへのDDLはGitHub Actionsに限定する。
 # ----------------------------------------
+node "$script_dir/check-node.cjs"
+if [[ -z "${CALIBOO_DATABASE_URL+x}${CALIBOO_DATABASE_URL_FILE+x}" ]]; then
+  "$backend_python" -m caliboo_api.migrate upgrade
+else
+  "$backend_python" -m caliboo_api.migrate check
+fi
 
-cleanup() {
-  # NOTE: kill -TERM -- -$$ は自分自身のプロセスグループにもTERMを送るため、
-  #       ガードなしだとINT/TERM/EXITトラップが連鎖してメッセージが複数回出力される。
-  trap - INT TERM EXIT
-  echo "開発サーバーを停止しています..."
-  # NOTE: uvicorn --reload や Vite(node) は子プロセスを生成するため、個別PIDのkillでは残留する。
-  kill -TERM -- -$$ 2>/dev/null
-}
-trap cleanup INT TERM EXIT
+# !NOTE: リローダーの子プロセスまで終了し、呼び出し元のシェルにはシグナルを送らない。
+exec "$backend_python" - "$repo_root" <<'PY'
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
 
-# ----------------------------------------
-# サーバー起動
-# ----------------------------------------
 
-# NOTE: --reload-dir src で監視をソースに限定する(backend/.venv 等の変更でリロードさせないため)。
-(cd "$repo_root/backend" && exec "$backend_python" -m uvicorn caliboo_api.main:app --reload --reload-dir src --port 8000) &
-(cd "$repo_root/frontend" && exec ./node_modules/.bin/vite) &
+def interrupt(_signum, _frame):
+    raise KeyboardInterrupt
 
-# ----------------------------------------
-# 終了待機
-# ----------------------------------------
 
-wait
+root = Path(sys.argv[1])
+signal.signal(signal.SIGTERM, interrupt)
+signal.signal(signal.SIGHUP, interrupt)
+servers = []
+try:
+    for directory, command in [
+        ("backend", [sys.executable, "-m", "uvicorn", "caliboo_api.main:app",
+                     "--reload", "--reload-dir", "src", "--port", "8000"]),
+        ("frontend", ["./node_modules/.bin/vite", "--host", "127.0.0.1", "--strictPort"]),
+    ]:
+        env = os.environ.copy()
+        if directory == "frontend":
+            for name in ("PGPASSWORD", "CALIBOO_DATABASE_URL", "CALIBOO_DATABASE_URL_FILE"):
+                env.pop(name, None)
+        servers.append(subprocess.Popen(command, cwd=root / directory, start_new_session=True,
+                                        stdin=subprocess.DEVNULL, env=env))
+    while all(server.poll() is None for server in servers):
+        time.sleep(0.25)
+    sys.exit(next(server.returncode for server in servers if server.returncode is not None))
+except KeyboardInterrupt:
+    sys.exit(130)
+finally:
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for server in servers:
+            try:
+                os.killpg(server.pid, sig)
+            except ProcessLookupError:
+                pass
+        for server in servers:
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                continue
+PY

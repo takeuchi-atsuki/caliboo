@@ -29,10 +29,11 @@ def is_active(session: Session, user_id: int) -> bool:
 
 def initialize_extensions(session: Session) -> None:
     initialize_ojt_configurations(session)
+    categories = session.query(ProgressCategory).all()
     for user in session.query(User).all():
         if session.get(AccountState, user.id) is None:
             session.add(AccountState(user_id=user.id, active=True))
-        for category in session.query(ProgressCategory).all():
+        for category in categories:
             if session.get(UserProgress, (user.id, category.id)) is None:
                 session.add(
                     UserProgress(
@@ -51,7 +52,7 @@ def initialize_extensions(session: Session) -> None:
             and session.get(QuizQuestion, question["id"]) is None
         ):
             session.add(QuizQuestion(**question))
-    session.commit()
+    session.flush()
 
 
 def initialize_profile(session: Session, user_id: int) -> None:
@@ -84,7 +85,7 @@ def initialize_profile(session: Session, user_id: int) -> None:
 
 def set_department(
     session: Session, user_id: int, department_id: str | None, admin_id: int
-) -> None:
+) -> AccountState:
     if department_id and session.get(Department, department_id) is None:
         raise HTTPException(422, "department not found")
     state = session.get(AccountState, user_id)
@@ -101,6 +102,7 @@ def set_department(
                 changed_at=now_iso(),
             )
         )
+    return state
 
 
 def account_view(session: Session, user: User) -> dict:

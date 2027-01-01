@@ -28,7 +28,7 @@ FastAPIアプリ本体: `backend/src/caliboo_api/main.py`。CORS設定は持た�
 
 !NOTE: ログアウトを認証不要・冪等にしているのは、期限切れのセッションでログアウトを押した場合に401を返すと、画面側がエラーとして扱うか成功として扱うかの判断が必要になるため。ログアウトの目的(セッションとCookieが残らないこと)はどの状態からでも達成できる。
 
-!NOTE: バックエンドはSQLiteでDB永続化する。参照系エンドポイントはアプリ起動時にシード投入されたDBの値を返し、`POST /api/report`はDBの`reports`テーブルへ保存する。設計理由は`docs/architecture.md`を参照。
+!NOTE: バックエンドは PostgreSQL で永続化する。参照系エンドポイントはアプリ起動時にシード投入されたDBの値を返し、`POST /api/report`はDBの`reports`テーブルへ保存する。設計理由は`docs/architecture.md`を参照。
 
 ## ホーム
 
@@ -364,7 +364,7 @@ OJTの作業ログ・日報・レビューから強みを解析するPoC(`docs/s
 
 !NOTE: `example/`配下の基本仕様書は起票時点(2026-09-24)の記録として凍結し、実装と一致させる正典は本書および`docs/screens/strengths.md`とする。基本仕様書§6のAPI表からは意図的に次の点が異なる: (1)非同期ジョブ化(ポーリング/webhook)を採らず`POST /runs`を同期実行にした、(2)HITL用の`POST /runs/{id}/feedback`は実装しない、(3)デモシナリオ選択のため`GET /personas`と一覧取得の`GET /runs`を追加した。理由は後述および`docs/architecture.md`を参照。
 
-ログインしていればロールに関係なく呼び出せる(runの被験者は台本上のペルソナで、実ユーザーに紐づかないため)。外部から`POST /api/poc/runs/import`を呼ぶ場合も、先に`POST /api/auth/login`でセッションCookieを取得する必要がある(手順は`.claude/skills/caliboo-strength-run/SKILL.md`「HTTP呼び出し方法」)。
+ログインしていればロールに関係なく呼び出せる(runの被験者は台本上のペルソナで、実ユーザーに紐づかないため)。外部から`POST /api/poc/runs/import`を呼ぶ場合も、先に`POST /api/auth/login`でセッションCookieを取得する必要がある(手順は`.codex/skills/caliboo-strength-run/SKILL.md`「HTTP呼び出し方法」)。
 
 | Method | Path | 説明 |
 |---|---|---|
@@ -383,7 +383,7 @@ OJTの作業ログ・日報・レビューから強みを解析するPoC(`docs/s
 
 ### POST /api/poc/runs/import
 
-`docs/architecture.md`が述べる通り、強み解析PoCのアプリ実行時にLLMを呼ぶ経路は無いが、開発セッションのClaude自身が①〜③(生成)を担い、その結果を投入する経路として用意している(`.claude/skills/caliboo-strength-run/`から起動)。Fan-in統合・④解析・永続化は`POST /runs`(台本経由)と同じ実装(`services/poc_strength/pipeline.py`の`_assemble_run()`)を通るため、解析ロジック自体は共有する。
+`docs/architecture.md`が述べる通り、強み解析PoCのアプリ実行時にLLMを呼ぶ経路は無いが、開発セッションのClaude自身が①〜③(生成)を担い、その結果を投入する経路として用意している(`.codex/skills/caliboo-strength-run/`から起動)。Fan-in統合・④解析・永続化は`POST /runs`(台本経由)と同じ実装(`services/poc_strength/pipeline.py`の`_assemble_run()`)を通るため、解析ロジック自体は共有する。
 
 リクエスト例:
 
@@ -503,11 +503,11 @@ OJTの作業ログ・日報・レビューから強みを解析するPoC(`docs/s
 
 ## 動作確認方法
 
-依存パッケージは事前に`bash ./devel/setup.sh`でインストールしておく(`devel/README.md`参照)。ホスト環境で`setup.sh`を実行した場合は依存が`backend/.venv`に入るため、`cd backend`の後に`source .venv/bin/activate`で有効化してから以下を実行する(Dev Containerでは不要)。
+[インストールガイド](installation.md) に従い、ローカル PostgreSQL を起動して接続設定とマイグレーションを済ませる。依存パッケージは事前に`bash ./devel/setup.sh`でインストールしておく(`devel/README.md`参照)。ホスト環境で`setup.sh`を実行した場合は依存が`backend/.venv`に入るため、`cd backend`の後に`source .venv/bin/activate`で有効化してから以下を実行する(Dev Containerでは不要)。
 
 ```bash
 cd backend
-python -m pytest --cov=caliboo_api --cov-report=term-missing  # 単体テスト・カバレッジ確認
+python -m pytest --cov=caliboo_api --cov=src/caliboo_api --cov-report=term-missing  # 単体テスト・カバレッジ確認
 python -m pytest tests/integration/                            # 総合テスト
 python -m flake8 --max-line-length=100 src tests               # 静的解析
 python -m uvicorn caliboo_api.main:app --reload --port 8000     # 開発サーバー起動

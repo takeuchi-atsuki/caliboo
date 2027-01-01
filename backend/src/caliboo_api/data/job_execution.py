@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy import and_, or_, select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.db import session_scope
@@ -44,7 +44,7 @@ class StrengthCheckpoints:
         self.claim = claim
         self.lease_seconds = lease_seconds
         self.get_digest = get_digest
-        self.model_digest = None
+        self.model_digest: str | None = None
 
     def _identity(self, key: str) -> tuple[int, str, str]:
         # !NOTE: ネットワーク照会はDBロックの外で行う。実行中にタグが更新された場合も混在させない。
@@ -95,7 +95,8 @@ def claim_next(lease_seconds: int, kinds: tuple[str, ...] = JOB_KINDS) -> Claime
             AgentJob, AgentJob.id == AgentJobExecution.job_id).filter(
             AgentJob.status == "pending", AgentJob.kind.in_(kinds),
             AgentJobExecution.attempts >= MAX_ATTEMPTS,
-            AgentJobExecution.leased_until <= now).all()
+            AgentJobExecution.leased_until <= now).with_for_update(
+                of=AgentJobExecution, skip_locked=True).all()
         for execution in exhausted:
             updated = session.query(AgentJob).filter_by(
                 id=execution.job_id, status="pending").update({"status": "failed"})

@@ -8,7 +8,6 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -16,6 +15,7 @@ from fastapi.testclient import TestClient
 from caliboo_api.db import session_scope
 from caliboo_api.main import app
 from caliboo_api.services import llm, ollama_context
+from caliboo_api.testing import isolated_postgres
 
 
 POC = Path(__file__).parent / "poc_takeuchi"
@@ -169,8 +169,8 @@ def main() -> None:
     parser.add_argument("--long", action="store_true", help="3課題の日報と成果物で分割・統合を検証")
     args = parser.parse_args()
     reports = sample_reports(args.long)
-    with TemporaryDirectory(prefix="caliboo-local-strength-") as workspace:
-        os.environ["CALIBOO_SQLITE_PATH"] = str(Path(workspace) / "sample.db")
+    with isolated_postgres() as url:
+        os.environ["CALIBOO_DATABASE_URL"] = url.render_as_string(hide_password=False)
         os.environ["CALIBOO_DEMO_SEED"] = "true"
         if args.long:
             os.environ["CALIBOO_AI_MODEL"] = llm.OLLAMA_MODEL

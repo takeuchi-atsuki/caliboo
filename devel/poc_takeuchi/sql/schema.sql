@@ -1,22 +1,20 @@
-PRAGMA foreign_keys = ON;
-
-CREATE TABLE users (
+CREATE TEMP TABLE users (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE
 );
 
-CREATE TABLE reports (
+CREATE TEMP TABLE reports (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),
     body TEXT NOT NULL
 );
 
-CREATE TABLE assignments (
+CREATE TEMP TABLE assignments (
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL
 );
 
-CREATE TABLE submissions (
+CREATE TEMP TABLE submissions (
     id INTEGER PRIMARY KEY,
     assignment_id INTEGER NOT NULL REFERENCES assignments(id),
     user_id INTEGER NOT NULL REFERENCES users(id),

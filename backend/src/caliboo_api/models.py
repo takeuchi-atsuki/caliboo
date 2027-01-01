@@ -1,13 +1,15 @@
 """SQLAlchemy宣言的モデル定義。
 
-アプリで使用する全テーブルをこのファイルに集約する。
+拡張テーブルはextension_models.pyで同じBaseに登録する。
 """
 
-from sqlalchemy import JSON, Column, ForeignKey, Integer, String, UniqueConstraint
-from sqlalchemy.orm import declarative_base
+from sqlalchemy import JSON, BigInteger, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.schema import Index as SchemaIndex
 
-Base = declarative_base()
+
+class Base(DeclarativeBase):
+    pass
 
 
 class User(Base):
@@ -19,15 +21,14 @@ class User(Base):
     """
 
     __tablename__ = "users"
-    __table_args__ = {"sqlite_autoincrement": True}
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    login_id = Column(String, nullable=False, unique=True)
-    display_name = Column(String, nullable=False)
-    role = Column(String, nullable=False)
-    password_hash = Column(String, nullable=True)
-    external_id = Column(String, nullable=True, unique=True)
-    created_at = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    login_id: Mapped[str] = mapped_column(unique=True)
+    display_name: Mapped[str] = mapped_column()
+    role: Mapped[str] = mapped_column()
+    password_hash: Mapped[str | None] = mapped_column()
+    external_id: Mapped[str | None] = mapped_column(unique=True)
+    created_at: Mapped[str] = mapped_column()
 
 
 class UserSession(Base):
@@ -40,22 +41,21 @@ class UserSession(Base):
 
     __tablename__ = "user_sessions"
 
-    token_hash = Column(String, primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    created_at = Column(String, nullable=False)
-    expires_at = Column(String, nullable=False)
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[str] = mapped_column()
+    expires_at: Mapped[str] = mapped_column()
 
 
 class Assignment(Base):
     """課題演習の課題(講師が作成する出題本体)。"""
 
     __tablename__ = "assignments"
-    __table_args__ = {"sqlite_autoincrement": True}
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    title = Column(String, nullable=False)
-    body = Column(String, nullable=False)
-    created_at = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column()
+    body: Mapped[str] = mapped_column()
+    created_at: Mapped[str] = mapped_column()
 
 
 class AssignmentSubmission(Base):
@@ -75,16 +75,15 @@ class AssignmentSubmission(Base):
         UniqueConstraint(
             "assignment_id", "user_id", name="uq_assignment_submissions_assignment_user"
         ),
-        {"sqlite_autoincrement": True},
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    assignment_id = Column(Integer, ForeignKey("assignments.id"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    answer_text = Column(String, nullable=False)
-    submitted_at = Column(String, nullable=False)
-    feedback_comment = Column(String, nullable=True)
-    feedback_at = Column(String, nullable=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    answer_text: Mapped[str] = mapped_column()
+    submitted_at: Mapped[str] = mapped_column()
+    feedback_comment: Mapped[str | None] = mapped_column()
+    feedback_at: Mapped[str | None] = mapped_column()
 
 
 class AssignmentRecipient(Base):
@@ -98,12 +97,11 @@ class AssignmentRecipient(Base):
     """
 
     __tablename__ = "assignment_recipients"
-    __table_args__ = {"sqlite_autoincrement": True}
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    assignment_id = Column(Integer, ForeignKey("assignments.id"), nullable=False, unique=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    message_for_member = Column(String, nullable=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    message_for_member: Mapped[str | None] = mapped_column()
 
 
 class AssignmentProposal(Base):
@@ -124,25 +122,32 @@ class AssignmentProposal(Base):
     """
 
     __tablename__ = "assignment_proposals"
-    __table_args__ = {"sqlite_autoincrement": True}
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    target_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    title = Column(String, nullable=False)
-    body = Column(String, nullable=False)
-    message_for_member = Column(String, nullable=True)
-    aim = Column(String, nullable=False)
-    rationale = Column(String, nullable=False)
-    estimate_minutes = Column(Integer, nullable=False)
-    materials = Column(JSON, nullable=False)
-    progress = Column(JSON, nullable=False)
-    theme_key = Column(String, nullable=False)
-    generator = Column(String, nullable=False)
-    created_at = Column(String, nullable=False)
-    assignment_id = Column(Integer, ForeignKey("assignments.id"), nullable=True)
-    reject_reason = Column(String, nullable=True)
-    decided_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    decided_at = Column(String, nullable=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    target_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column()
+    body: Mapped[str] = mapped_column()
+    message_for_member: Mapped[str | None] = mapped_column()
+    aim: Mapped[str] = mapped_column()
+    rationale: Mapped[str] = mapped_column()
+    estimate_minutes: Mapped[int] = mapped_column()
+    materials: Mapped[list] = mapped_column(JSON)
+    progress: Mapped[dict] = mapped_column(JSON)
+    theme_key: Mapped[str] = mapped_column()
+    generator: Mapped[str] = mapped_column()
+    created_at: Mapped[str] = mapped_column()
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("assignments.id"))
+    reject_reason: Mapped[str | None] = mapped_column()
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[str | None] = mapped_column()
+
+
+# !NOTE: 同時生成時も確認待ちは新入社員ごとに1件。決定済みの履歴は何件でも保持する。
+SchemaIndex(
+    "uq_assignment_proposals_pending", AssignmentProposal.target_user_id, unique=True,
+    postgresql_where=(AssignmentProposal.assignment_id.is_(None)
+                      & AssignmentProposal.decided_at.is_(None)),
+)
 
 
 class Certification(Base):
@@ -155,9 +160,9 @@ class Certification(Base):
 
     __tablename__ = "certifications"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    name = Column(String, nullable=False)
-    achievement_percent = Column(Integer, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column()
+    achievement_percent: Mapped[int] = mapped_column()
 
 
 class HomeProfile(Base):
@@ -172,28 +177,26 @@ class HomeProfile(Base):
 
     __tablename__ = "home_profile"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, unique=True)
-    user_streak_days = Column(Integer, nullable=False)
-    strength1_label = Column(String, nullable=False)
-    strength1_tone = Column(String, nullable=False)
-    strength2_label = Column(String, nullable=False)
-    strength2_tone = Column(String, nullable=False)
-    strength3_label = Column(String, nullable=False)
-    strength3_tone = Column(String, nullable=False)
-    certification_id = Column(
-        Integer, ForeignKey("certifications.id"), nullable=False, unique=True
-    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    user_streak_days: Mapped[int] = mapped_column()
+    strength1_label: Mapped[str] = mapped_column()
+    strength1_tone: Mapped[str] = mapped_column()
+    strength2_label: Mapped[str] = mapped_column()
+    strength2_tone: Mapped[str] = mapped_column()
+    strength3_label: Mapped[str] = mapped_column()
+    strength3_tone: Mapped[str] = mapped_column()
+    certification_id: Mapped[int] = mapped_column(ForeignKey("certifications.id"), unique=True)
 
 
 class Department(Base):
     __tablename__ = "departments"
 
-    id = Column(String, primary_key=True)
-    name = Column(String, nullable=False)
-    icon = Column(String, nullable=False)
-    color = Column(String, nullable=False)
-    knowledge_count = Column(Integer, nullable=False)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+    icon: Mapped[str] = mapped_column()
+    color: Mapped[str] = mapped_column()
+    knowledge_count: Mapped[int] = mapped_column()
 
 
 class DepartmentMessage(Base):
@@ -205,20 +208,20 @@ class DepartmentMessage(Base):
 
     __tablename__ = "department_messages"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    department_id = Column(String, ForeignKey("departments.id"), nullable=False)
-    role = Column(String, nullable=False)
-    text = Column(String, nullable=False)
-    ordinal = Column(Integer, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    department_id: Mapped[str] = mapped_column(ForeignKey("departments.id"))
+    role: Mapped[str] = mapped_column()
+    text: Mapped[str] = mapped_column()
+    ordinal: Mapped[int] = mapped_column()
 
 
 class KnowledgeItem(Base):
     __tablename__ = "knowledge_items"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    department_id = Column(String, ForeignKey("departments.id"), nullable=False)
-    title = Column(String, nullable=False)
-    description = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    department_id: Mapped[str] = mapped_column(ForeignKey("departments.id"))
+    title: Mapped[str] = mapped_column()
+    description: Mapped[str] = mapped_column()
 
 
 class QuizQuestion(Base):
@@ -230,14 +233,14 @@ class QuizQuestion(Base):
 
     __tablename__ = "quiz_questions"
 
-    id = Column(String, primary_key=True)
-    category = Column(String, nullable=False)
-    text = Column(String, nullable=False)
-    choices = Column(JSON, nullable=False)
-    correct_index = Column(Integer, nullable=False)
-    explanation = Column(String, nullable=False)
-    time_limit_sec = Column(Integer, nullable=False, default=90)
-    source = Column(String, nullable=True)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column()
+    text: Mapped[str] = mapped_column()
+    choices: Mapped[list] = mapped_column(JSON)
+    correct_index: Mapped[int] = mapped_column()
+    explanation: Mapped[str] = mapped_column()
+    time_limit_sec: Mapped[int] = mapped_column(default=90)
+    source: Mapped[str | None] = mapped_column()
 
 
 class PocRun(Base):
@@ -255,36 +258,35 @@ class PocRun(Base):
     """
 
     __tablename__ = "poc_runs"
-    __table_args__ = {"sqlite_autoincrement": True}
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    persona_key = Column(String, nullable=False)
-    subject_id = Column(String, nullable=False)
-    label = Column(String, nullable=False)
-    injected_persona = Column(String, nullable=True)
-    trajectory = Column(JSON, nullable=False)
-    diary = Column(JSON, nullable=False)
-    reviews = Column(JSON, nullable=False)
-    strengths = Column(JSON, nullable=False)
-    trace = Column(JSON, nullable=False)
-    created_at = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    persona_key: Mapped[str] = mapped_column()
+    subject_id: Mapped[str] = mapped_column()
+    label: Mapped[str] = mapped_column()
+    injected_persona: Mapped[str | None] = mapped_column()
+    trajectory: Mapped[dict] = mapped_column(JSON)
+    diary: Mapped[dict] = mapped_column(JSON)
+    reviews: Mapped[dict] = mapped_column(JSON)
+    strengths: Mapped[dict] = mapped_column(JSON)
+    trace: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[str] = mapped_column()
 
 
 class ProgressCategory(Base):
     __tablename__ = "progress_categories"
 
-    id = Column(String, primary_key=True)
-    label = Column(String, nullable=False)
-    percent = Column(Integer, nullable=False)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    label: Mapped[str] = mapped_column()
+    percent: Mapped[int] = mapped_column()
 
 
 class RelatedQuestion(Base):
     __tablename__ = "related_questions"
 
-    id = Column(String, primary_key=True)
-    title = Column(String, nullable=False)
-    question_count = Column(Integer, nullable=False)
-    tags = Column(JSON, nullable=False)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column()
+    question_count: Mapped[int] = mapped_column()
+    tags: Mapped[list] = mapped_column(JSON)
 
 
 class Report(Base):
@@ -297,16 +299,15 @@ class Report(Base):
     __tablename__ = "reports"
     __table_args__ = (
         SchemaIndex("ix_reports_history", "user_id", "status", "date", "id"),
-        {"sqlite_autoincrement": True},
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    date = Column(String, nullable=False)
-    keep = Column(String, nullable=False)
-    problem = Column(String, nullable=False)
-    try_ = Column("try", String, nullable=False)
-    mood = Column(JSON, nullable=True)
-    mood_comment = Column(String, nullable=False, default="")
-    status = Column(String, nullable=False)
-    saved_at = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    date: Mapped[str] = mapped_column()
+    keep: Mapped[str] = mapped_column()
+    problem: Mapped[str] = mapped_column()
+    try_: Mapped[str] = mapped_column("try")
+    mood: Mapped[list | None] = mapped_column(JSON)
+    mood_comment: Mapped[str] = mapped_column(default="")
+    status: Mapped[str] = mapped_column()
+    saved_at: Mapped[str] = mapped_column()

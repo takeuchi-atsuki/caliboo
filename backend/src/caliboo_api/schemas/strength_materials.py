@@ -24,6 +24,9 @@ class _Source(BaseModel):
     date: str = Field(description="保存済み日付/提出日時/講師コメント更新日時。書式変換せず保持する。")
     evidenceEligible: bool = Field(description="引用候補にできる項目か。達成の保証ではない。")
 
+    kind: str
+    field: str
+
     @field_validator("text")
     @classmethod
     def require_nonblank_text(cls, value: str) -> str:

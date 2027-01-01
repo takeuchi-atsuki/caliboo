@@ -4,13 +4,12 @@ from datetime import datetime, timezone
 from enum import Enum, auto
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import literal, select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.data.assignment_data import fetch_visible_assignment_statuses, insert_assignment
 from caliboo_api.data.account_data import is_active
-from caliboo_api.db import session_scope
+from caliboo_api.db import lock_user, session_scope
 from caliboo_api.models import (
     Assignment,
     AssignmentProposal,
@@ -103,7 +102,7 @@ def _resolve_edited(proposal: AssignmentProposal, session: Session) -> bool:
 
 
 def _to_detail(proposal: AssignmentProposal, session: Session) -> ProposalDetail:
-    target_user = session.get(User, proposal.target_user_id)
+    target_user = session.get_one(User, proposal.target_user_id)
     list_item = _to_list_item(proposal, target_user)
 
     decided_by = None
@@ -202,7 +201,7 @@ def _run_generator(session: Session, target_user: User) -> dict:
     return pipeline.generate_proposal(
         member_name=target_user.display_name,
         reports=_recent_reports(session, target_user.id),
-        submission_statuses=fetch_visible_assignment_statuses(session, target_user.id),
+        submission_statuses=list(fetch_visible_assignment_statuses(session, target_user.id)),
         feedbacks=_all_feedbacks(session, target_user.id),
         excluded_themes=_excluded_themes(session, target_user.id),
     )
@@ -304,16 +303,19 @@ def save_generated_proposal(session: Session, user_id: int, result: dict,
         progress=result["progress"], theme_key=result["themeKey"],
         generator=generator, created_at=datetime.now(timezone.utc).isoformat(),
     )
-    pending = select(AssignmentProposal.id).where(
-        AssignmentProposal.target_user_id == user_id,
-        AssignmentProposal.assignment_id.is_(None), AssignmentProposal.decided_at.is_(None),
-    ).exists()
-    # !NOTE: 推論中に別リクエストが生成した確認待ちを増やさない。判定とINSERTを一文にする。
-    source = select(*[literal(value, type_=AssignmentProposal.__table__.c[key].type)
-                      for key, value in values.items()]).where(~pending)
-    inserted = session.execute(insert(AssignmentProposal).from_select(list(values), source))
+    # !NOTE: 並行リクエストの競合は部分一意索引で防ぐ。新規判定は実際に返ったIDで行う。
+    lock_user(session, user_id)
+    inserted = session.execute(
+        insert(AssignmentProposal).values(**values).on_conflict_do_nothing(
+            index_elements=[AssignmentProposal.target_user_id],
+            index_where=(AssignmentProposal.assignment_id.is_(None)
+                         & AssignmentProposal.decided_at.is_(None)),
+        ).returning(AssignmentProposal.id)
+    ).scalar_one_or_none()
     proposal = _find_pending_proposal(session, user_id)
-    return proposal, bool(inserted.rowcount)
+    if proposal is None:
+        raise RuntimeError("確認待ちの課題案を取得できません。")
+    return proposal, inserted is not None
 
 
 def get_proposal_detail(proposal_id: int) -> ProposalDetail | None:
@@ -357,6 +359,7 @@ def approve_proposal(
         if proposal is None:
             return ProposalActionError.NOT_FOUND
 
+        lock_user(session, proposal.target_user_id)
         assignment = insert_assignment(session, title, body)
         session.add(
             AssignmentRecipient(
@@ -391,6 +394,7 @@ def reject_proposal(
         if proposal is None:
             return ProposalActionError.NOT_FOUND
 
+        lock_user(session, proposal.target_user_id)
         updated_rows = _update_if_still_pending(
             session,
             proposal_id,

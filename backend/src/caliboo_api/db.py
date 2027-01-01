@@ -1,21 +1,16 @@
-"""DBエンジン初期化・セッション管理・シード投入。
-
-!NOTE: engineはモジュールレベルでは生成しない。`init_engine()`を明示的に呼び出した
-       タイミングでのみ生成することで、テストごとに異なるDBパスへ確実に切り替えられる
-       ようにしている(モジュールロード時に生成すると、テストの度にDBパスを切り替えられない)。
-"""
+"""PostgreSQL接続、セッション管理、初期データの投入。DDLはAlembicで管理する。"""
 
 import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Generator, Iterator
 
-from sqlalchemy import create_engine, inspect
-from sqlalchemy.engine import Engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.schema import CreateIndex
 
 from caliboo_api.auth.password import hash_password
+from caliboo_api.config import postgres_url
 from caliboo_api.data.account_data import initialize_extensions
 from caliboo_api.data.seed import (
     assignment_seed,
@@ -25,11 +20,10 @@ from caliboo_api.data.seed import (
     study_seed,
     user_seed,
 )
-from caliboo_api.extension_models import OjtMessage
+from caliboo_api.migrate import lock_schema, require_current
 from caliboo_api.models import (
     Assignment,
     AssignmentSubmission,
-    Base,
     Certification,
     Department,
     DepartmentMessage,
@@ -46,22 +40,27 @@ _engine: Engine | None = None
 _SessionLocal: sessionmaker | None = None
 
 
-def init_engine(path: str) -> None:
-    """SQLite用のengine/sessionmakerを生成し、グローバルに設定する。
-
-    渡された`path`の親ディレクトリが存在しない場合は自動作成する。
-    """
+def dispose_engine() -> None:
     global _engine, _SessionLocal
+    if _engine is not None:
+        _engine.dispose()
+    _engine = None
+    _SessionLocal = None
 
-    parent_dir = os.path.dirname(os.path.abspath(path))
-    if parent_dir and not os.path.isdir(parent_dir):
-        os.makedirs(parent_dir, exist_ok=True)
 
-    _engine = create_engine(
-        f"sqlite:///{path}",
-        connect_args={"check_same_thread": False},
-    )
-    _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
+def init_engine(database_url: str | URL) -> None:
+    """再初期化時は以前の接続プールを確実に閉じる。"""
+    global _engine, _SessionLocal
+    url = postgres_url(database_url)
+    dispose_engine()
+    _engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
+    _SessionLocal = sessionmaker(bind=_engine, autoflush=False)
+
+
+def lock_user(session: Session, user_id: int) -> None:
+    """新規行がまだ存在しない更新もユーザー単位で直列化する。"""
+    # !NOTE: FOR NO KEY UPDATE は他トランザクションの外部キー参照を妨げない。
+    session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
 
 def get_session() -> Generator[Session, None, None]:
@@ -149,6 +148,8 @@ def _seed_ojt(session: Session) -> None:
             )
         )
 
+    # !NOTE: ORMリレーション未定義のため、外部キーの参照元より先に部署を確定する。
+    session.flush()
     for dept_id, messages in ojt_seed.INITIAL_MESSAGES_SEED.items():
         for ordinal, message in enumerate(messages, start=1):
             session.add(
@@ -254,68 +255,30 @@ def _seed_report(session: Session, users: dict[str, User]) -> None:
 
 
 def _demo_seed_enabled() -> bool:
-    return os.environ.get("CALIBOO_DEMO_SEED", "true").strip().lower() in {"1", "true"}
-
-
-def _check_schema_compatibility(session: Session) -> None:
-    """旧スキーマ(`users`テーブル導入前)のDBを検知し、起動を失敗させる。
-
-    !NOTE: マイグレーションを用意していないため、旧DBを検出した
-           場合は削除して作り直してもらう。`Base.metadata.create_all()`は既存テーブルの
-           列を追加・変更しないため、旧`home_profile`(`user_id`列が無い)はそのまま
-           残ってしまう。「`departments`は既にシード済み(=旧DBとして稼働していた)なのに
-           `users`が空、または`home_profile`に`user_id`列が無い」を旧スキーマの目印にする。
-    """
-    if _engine is None:
-        return
-    inspector = inspect(_engine)
-    if "home_profile" not in inspector.get_table_names():
-        return
-
-    columns = {column["name"] for column in inspector.get_columns("home_profile")}
-    departments_seeded = session.query(Department).first() is not None
-    users_seeded = session.query(User).first() is not None
-
-    if departments_seeded and (
-        (not users_seeded and _demo_seed_enabled()) or "user_id" not in columns
-    ):
-        raise RuntimeError(
-            "旧スキーマのDBを検出しました。backend/var/caliboo.db を削除して再起動してください。"
-        )
+    # 接続先を明示した共有環境には、既知のパスワードを持つユーザーを作らない。
+    if os.environ.get("CALIBOO_SHARED", "").strip().lower() in {"1", "true"}:
+        return False
+    explicit = "CALIBOO_DATABASE_URL" in os.environ or "CALIBOO_DATABASE_URL_FILE" in os.environ
+    default = "false" if explicit else "true"
+    return os.environ.get("CALIBOO_DEMO_SEED", default).strip().lower() in {"1", "true"}
 
 
 def bootstrap_db() -> None:
-    """テーブル作成＋(初回のみ)シード投入を行う。
-
-    !NOTE: シード投入の要否は「ファイルが新規作成されたか」ではなく「`departments`
-           テーブルが空かどうか」で判定する。テスト用の一時DBファイルは事前に
-           空ファイルとして存在してしまうことがあり、ファイル存在判定では機能しないため。
-
-    !NOTE: シードはユーザー→資格→home_profileの順に投入する(`_seed_home`が各ユーザーに
-           ひも付くcertification行を先に作ってからhome_profile行を作るため)。
-    """
+    """複数プロセスでの初回起動を直列化し、拡張データまで一括で確定する。"""
     if _engine is None or _SessionLocal is None:
         raise RuntimeError("engine is not initialized. call init_engine() first.")
 
-    Base.metadata.create_all(_engine)
-
-    with session_scope() as session:
-        _check_schema_compatibility(session)
-        # !NOTE: create_all は既存テーブルへ後から定義した履歴検索用の索引を追加しない。
-        for table in (OjtMessage.__table__, Report.__table__):
-            for index in table.indexes:
-                session.execute(CreateIndex(index, if_not_exists=True))
-
-        if session.query(Department).first() is not None:
-            initialize_extensions(session)
-            return
-
-        if _demo_seed_enabled():
-            users = _seed_users(session)
-            _seed_home(session, users)
-            _seed_assignment(session, users)
-            _seed_report(session, users)
-        _seed_ojt(session)
-        _seed_study(session)
-        session.commit()
+    with _SessionLocal.begin() as session:
+        connection = session.connection()
+        lock_schema(connection)
+        require_current(connection)
+        if session.query(Department).first() is None:
+            if _demo_seed_enabled():
+                users = _seed_users(session)
+                _seed_home(session, users)
+                _seed_assignment(session, users)
+                _seed_report(session, users)
+            _seed_ojt(session)
+            _seed_study(session)
+            session.flush()
         initialize_extensions(session)

@@ -25,15 +25,21 @@ OJTは部署資料の検索と原文引用に対応し、学習チャットは�
 
 ## 技術構成
 
-フロントエンドはReact・TypeScript・Vite・MUI、バックエンドはPython・FastAPI・SQLAlchemyで構成し、SQLiteにデータを保存します。認証にはHttpOnly Cookieを使います。詳細は[アーキテクチャ](docs/architecture.md)を参照してください。
+フロントエンドはReact・TypeScript・Vite・MUI、バックエンドはPython・FastAPI・SQLAlchemyで構成し、PostgreSQL 18 にデータを保存します。テーブルと索引の変更は Alembic で管理します。認証にはHttpOnly Cookieを使います。詳細は[アーキテクチャ](docs/architecture.md)を参照してください。
 
 ## セットアップと起動
 
-ローカル環境またはDev Containerの手順は[インストールガイド](docs/installation.md)を参照してください。依存関係が準備済みの場合は、リポジトリのルートから次を実行します。
+各 PC の Docker で PostgreSQL 18、API、画面を起動できます。共有 DB、GitHub の Secret、クラウド契約は不要です。配布 ZIP の `Caliboo/` または Git の作業ツリーで以下を実行します。初回に決めたローカル DB パスワードは次回も同じものを入力してください。
 
-```bash
-bash ./devel/dev-server.sh
-```
+| 環境 | 起動 | 停止（データを保持） |
+| --- | --- | --- |
+| Windows PowerShell | `.\devel\caliboo.ps1 start` | `.\devel\caliboo.ps1 down` |
+| macOS・Git Bash・WSL | `bash devel/caliboo.sh start` | `bash devel/caliboo.sh down` |
+
+[ローカル画面](http://127.0.0.1:8082/) を開きます。[インストールガイド](docs/installation.md) に開発用ログイン、DB 接続、ソース編集、Dev Container の手順があります。
+
+> [!IMPORTANT]
+> 既存データを引き継ぐ場合は初回起動前に [SQLite の取り込みと共有 DB の運用](docs/database.md) を実施してください。ローカル DB は開発者ごとに独立しています。チーム共通のデータを使う場合は共有用の Compose を選びます。
 
 ## 開発・検証コマンド
 

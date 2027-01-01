@@ -3,7 +3,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.data.account_data import is_active
@@ -11,6 +11,7 @@ from caliboo_api.data.assignment_data import fetch_visible_assignment_statuses
 from caliboo_api.data.assignment_proposal_data import create_or_get_pending_proposal
 from caliboo_api.data.assignment_proposal_data import _find_pending_proposal, proposal_inputs
 from caliboo_api.data.agent_jobs import create_job
+from caliboo_api.db import lock_user
 from caliboo_api.extension_models import AgentJob, ProposalAutomation
 from caliboo_api.services.llm import LLMError, provider_name
 
@@ -20,10 +21,11 @@ def today_jst() -> str:
 
 
 def enqueue_proposal(session: Session, user_id: int) -> AgentJob | None:
+    lock_user(session, user_id)
     today = today_jst()
     session.execute(insert(ProposalAutomation).values(user_id=user_id, last_date="").
                     on_conflict_do_nothing())
-    automation = session.get(ProposalAutomation, user_id)
+    automation = session.get_one(ProposalAutomation, user_id)
     if automation.last_date == today or _find_pending_proposal(session, user_id) is not None:
         session.commit()
         return None

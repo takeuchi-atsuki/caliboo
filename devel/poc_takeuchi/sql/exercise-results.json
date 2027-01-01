@@ -1,6 +1,6 @@
 {
-  "database": ":memory:",
-  "sqlite_version": "3.46.1",
+  "database": "caliboo_test",
+  "postgresql_major": 18,
   "all_passed": true,
   "results": [
     {
@@ -324,11 +324,11 @@
     {
       "question": "foreign_key",
       "expected": {
-        "error": "FOREIGN KEY constraint failed",
+        "error": "23503",
         "count": 4
       },
       "actual": {
-        "error": "FOREIGN KEY constraint failed",
+        "error": "23503",
         "count": 4
       },
       "passed": true,

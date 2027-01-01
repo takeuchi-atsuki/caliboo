@@ -1,0 +1,8 @@
+# ci_shared.py の一時 DB 専用。ホストへのポート転送はテスト中も常に無効。
+services:
+  database:
+    restart: "no"
+    ports: !reset []
+  backend:
+    volumes:
+      - ${CALIBOO_SERVER_TLS_DIR:?}/server.crt:/run/test-root.crt:ro

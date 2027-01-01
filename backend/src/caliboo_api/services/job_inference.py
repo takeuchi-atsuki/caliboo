@@ -78,11 +78,11 @@ confidenceは0〜100、growthActionには進捗と講師指摘を踏まえた小
         instructions = BOUNDARY + """講師のinstructionとpreviousを参照し、実行可能な課題に調整します。
 手順・達成の目安・負担を明確にし、rationaleで変更理由を説明してください。
 evidenceにはsourcesのidと原文をそのまま引用し、提案理由の出典を残してください。"""
-        result = llm.generate_json(instructions, dict(
+        proposal = llm.generate_json(instructions, dict(
             instruction=materials["instruction"], previous=materials["previous"],
             progress=materials["progress"], sources=sources,
         ), RegeneratedProposal, config)
-        return ProposalAgentResult(trace=trace, **result.model_dump())
+        return ProposalAgentResult(trace=trace, **proposal.model_dump())
     if kind == "proposal_initial":
         inputs = materials["inputs"]
         return LLMProposalGenerator(config).generate(

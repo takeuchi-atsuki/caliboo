@@ -9,7 +9,9 @@
 
 import caliboo_api.db as db
 from caliboo_api.extension_models import AgentJob
-from caliboo_api.models import Assignment, AssignmentProposal, AssignmentSubmission, PocRun, Report
+from caliboo_api.models import (
+    Assignment, AssignmentProposal, AssignmentSubmission, PocRun, QuizQuestion, Report,
+)
 
 
 def test_password_reset_end_to_end(admin_client, client, anonymous_client):
@@ -308,18 +310,25 @@ def test_quiz_next_question_excludes_previous_question_flow(client):
 
 def test_quiz_question_source_display_flow(client):
     """観点: 出典(source)を持つ問題では出典表示があり、サンプル問題(出典なし)では表示されない。"""
-    seen_sources = set()
-    exclude_id = None
-    for _ in range(30):
-        params = {"category": "technology"}
-        if exclude_id:
-            params["excludeId"] = exclude_id
-        question = client.get("/api/quiz/next", params=params).json()
-        seen_sources.add(question.get("source"))
-        exclude_id = question["id"]
+    expected_sources = {"q_101": None, "q_103": "令和8年度 基本情報技術者試験 科目A 問1"}
+    # !NOTE: excludeId は直前の1問しか除外しないため、テスト専用スキーマで候補を2問に絞る。
+    with db.session_scope() as session:
+        session.query(QuizQuestion).filter(
+            QuizQuestion.category == "technology",
+            QuizQuestion.id.not_in(tuple(expected_sources)),
+        ).delete()
+        session.commit()
 
-    assert None in seen_sources
-    assert any(source is not None for source in seen_sources)
+    params = {"category": "technology"}
+    sources = {}
+    for _ in range(2):
+        response = client.get("/api/quiz/next", params=params)
+        assert response.status_code == 200
+        question = response.json()
+        sources[question["id"]] = question["source"]
+        params["excludeId"] = question["id"]
+
+    assert sources == expected_sources
 
 
 def test_quiz_category_filter_flow(client):

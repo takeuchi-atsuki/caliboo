@@ -362,11 +362,10 @@ def test_worker_loop_recovers_unexpected_errors_and_stops(monkeypatch):
 
 
 @pytest.mark.parametrize("provider", ["openai", "ollama"])
-def test_lifespan_starts_configured_worker_and_waits_for_stop(tmp_path, monkeypatch, provider):
+def test_lifespan_starts_configured_worker_and_waits_for_stop(postgres_db, monkeypatch, provider):
     monkeypatch.setenv("CALIBOO_AI_PROVIDER", provider)
     monkeypatch.setenv("CALIBOO_AI_MODEL", "test-model")
     monkeypatch.setenv("OPENAI_API_KEY", "test-secret")
-    monkeypatch.setenv("CALIBOO_SQLITE_PATH", str(tmp_path / "lifecycle.db"))
     states = []
 
     async def run(stop, config):

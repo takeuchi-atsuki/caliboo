@@ -7,8 +7,7 @@ from caliboo_api.db import bootstrap_db, session_scope
 from caliboo_api.models import User
 
 
-def test_create_initial_admin_without_demo_users(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("CALIBOO_SQLITE_PATH", str(tmp_path / "managed.db"))
+def test_create_initial_admin_without_demo_users(postgres_db, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["manage", "--login-id", "admin", "--display-name", "管理者"])
     monkeypatch.setattr(manage.getpass, "getpass", lambda prompt: "long-admin-password")
     manage.main()

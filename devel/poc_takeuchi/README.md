@@ -7,7 +7,7 @@ AIエージェントが3Dモデル制作、SQLite演習、ユーザー一覧ス�
 ## 成果物
 
 - [3Dモデル](model/README.md): 再生成可能なOBJ/MTLと回転ビューア。
-- [SQLite演習](sql/README.md): 6つのSQLと制約・ロールバックの8項目を実行し、期待値と実測値を照合。
+- [SQL演習（現行版は PostgreSQL）](sql/README.md): 6つのSQLと制約・ロールバックの8項目を実行し、期待値と実測値を照合。
 - [ユーザー一覧Pythonスクリプト](users/README.md): 実APIの登録アカウントを表示し、認証・権限エラーを区別。
 - `trace/`: 実際のAPI応答、作業者・講師・レビュー・解析の入出力、画面確認結果。
 

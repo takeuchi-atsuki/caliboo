@@ -43,8 +43,10 @@ class AgentTrace(BaseModel):
     promptVersion: Text
 
 
-class StrengthTrace(AgentTrace):
+class StrengthTrace(BaseModel):
     provider: Literal["codex_agent", "openai", "ollama"]
+    model: Text
+    promptVersion: Text
 
 
 class StrengthResult(BaseModel):

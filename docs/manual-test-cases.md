@@ -40,7 +40,7 @@ bash ./devel/dev-server.sh  # バックエンド(:8000)とフロントエンド(
 
 ```bash
 # ターミナル1: バックエンド
-cd backend && python3 -m uvicorn caliboo_api.main:app --reload --port 8000
+cd backend && python3 -m caliboo_api.migrate upgrade && python3 -m uvicorn caliboo_api.main:app --reload --port 8000
 
 # ターミナル2: フロントエンド
 cd frontend && npm run dev
@@ -227,7 +227,7 @@ cd frontend && npm run dev
 
 ## ユーザー・ロール基盤に伴う追加チェックリスト(2026-09-25)
 
-!NOTE: ログイン機能とロール(新入社員/講師)によるサーバー側認可の導入に伴う観点(BACKLOG #13、`docs/test-perspectives.md`「ログイン・ユーザー/ロール基盤」「ユーザー間のデータ分離」「課題演習」のうち画面操作を伴うもの)。検証前に`backend/var/caliboo.db`を削除して再シードする必要がある(`docs/architecture.md`参照)。開発用アカウントは`docs/screens/login.md`参照。
+!NOTE: ログイン機能とロール(新入社員/講師)によるサーバー側認可の導入に伴う観点(BACKLOG #13、`docs/test-perspectives.md`「ログイン・ユーザー/ロール基盤」「ユーザー間のデータ分離」「課題演習」のうち画面操作を伴うもの)。[別の Compose プロジェクト](../deploy/docker/README.md) を用意し、新規のローカル PostgreSQL に開発用データを投入して検証する。開発用アカウントは`docs/screens/login.md`参照。
 
 - [x] 118. 未ログインで`/home`・`/assignments/1`を開くと`/login`へリダイレクトされる
 - [x] 119. `/login`: `yuki`でログインすると`/home`へ遷移する。項目118で`/assignments/1`から来た場合はログイン後に`/assignments/1`が表示される
@@ -255,7 +255,7 @@ cd frontend && npm run dev
 
 ## AIの課題案に伴う追加チェックリスト(2026-09-25)
 
-!NOTE: 講師が新入社員ごとの課題案を生成・確認・編集して1人に配信する機能の追加に伴う観点(BACKLOG #17、`docs/test-perspectives.md`「AIの課題案」のうち画面操作を伴うもの)。検証前に`backend/var/caliboo.db`を削除して再シードする必要がある(日報を持つ新入社員ハルカの追加のため)。
+!NOTE: 講師が新入社員ごとの課題案を生成・確認・編集して1人に配信する機能の追加に伴う観点(BACKLOG #17、`docs/test-perspectives.md`「AIの課題案」のうち画面操作を伴うもの)。[別の Compose プロジェクト](../deploy/docker/README.md) を用意し、新規のローカル PostgreSQL に開発用データを投入して検証する。
 
 - [ ] 136. `/assignments`: `sensei`では「配信中の課題」「AIの課題案(確認待ち件数)」のタブが表示され、一覧に「配信先」列(全員)が表示される。`yuki`・`sora`ではタブが表示されない
 - [ ] 137. 「AIの課題案」タブ: ハルカを選んで「課題案をつくる」を押すと課題案の確認画面へ移り、ねらい・提案した理由・生成時点の状況・分析した材料(ハルカの日報の引用と日付)が表示される。一覧へ戻るとタブの件数が1増えている

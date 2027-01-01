@@ -109,7 +109,9 @@ def test_conflict_is_atomic_and_correct_revision_can_retry(admin_client, client)
     assert retry.status_code == 200
 
 
-def test_existing_database_migration_preserves_content_and_saved_configuration(bootstrapped_db):
+def test_existing_database_migration_preserves_content_and_saved_configuration(
+    bootstrapped_db, upgrade_existing,
+):
     with db.session_scope() as session:
         session.query(DepartmentMessage).filter_by(department_id="dev").first().text = "既存案内"
         item = session.query(KnowledgeItem).filter_by(department_id="dev").first()
@@ -117,8 +119,7 @@ def test_existing_database_migration_preserves_content_and_saved_configuration(b
         item.description = ""
         session.commit()
     # 追加テーブルのない旧DBからの起動を再現する（一時DBのみ）。
-    OjtConfiguration.__table__.drop(db._engine)
-    db.bootstrap_db()
+    upgrade_existing("0001_core")
     with db.session_scope() as session:
         assert session.query(OjtConfiguration).count() == 6
         message = session.query(DepartmentMessage).filter_by(department_id="dev").first()

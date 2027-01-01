@@ -1,4 +1,4 @@
-import sqlite3
+from sqlalchemy import inspect
 
 import caliboo_api.db as db
 from caliboo_api.data.assignment_proposal_data import create_or_get_pending_proposal
@@ -6,9 +6,8 @@ from caliboo_api.data.seed.user_seed import USERS_SEED
 from caliboo_api.models import AssignmentSubmission, Department, HomeProfile, User
 
 
-def test_bootstrap_db_seeds_data_on_first_call(tmp_path):
-    db_path = str(tmp_path / "seed_once.db")
-    db.init_engine(db_path)
+def test_bootstrap_db_seeds_data_on_first_call(postgres_db):
+    db.init_engine(postgres_db)
 
     db.bootstrap_db()
 
@@ -16,9 +15,8 @@ def test_bootstrap_db_seeds_data_on_first_call(tmp_path):
         assert session.query(Department).count() == 6
 
 
-def test_bootstrap_db_does_not_reseed_on_second_call(tmp_path):
-    db_path = str(tmp_path / "seed_twice.db")
-    db.init_engine(db_path)
+def test_bootstrap_db_does_not_reseed_on_second_call(postgres_db):
+    db.init_engine(postgres_db)
 
     db.bootstrap_db()
     db.bootstrap_db()
@@ -27,9 +25,8 @@ def test_bootstrap_db_does_not_reseed_on_second_call(tmp_path):
         assert session.query(Department).count() == 6
 
 
-def test_bootstrap_db_seeds_users_with_hashed_passwords(tmp_path):
-    db_path = str(tmp_path / "seed_users.db")
-    db.init_engine(db_path)
+def test_bootstrap_db_seeds_users_with_hashed_passwords(postgres_db):
+    db.init_engine(postgres_db)
 
     db.bootstrap_db()
 
@@ -45,10 +42,9 @@ def test_bootstrap_db_seeds_users_with_hashed_passwords(tmp_path):
         assert user.password_hash.startswith("scrypt$")
 
 
-def test_bootstrap_db_gives_every_user_a_home_profile(tmp_path):
+def test_bootstrap_db_gives_every_user_a_home_profile(postgres_db):
     """不変条件: 全ユーザーがhome_profileを1行持つ。"""
-    db_path = str(tmp_path / "seed_home_profiles.db")
-    db.init_engine(db_path)
+    db.init_engine(postgres_db)
 
     db.bootstrap_db()
 
@@ -60,9 +56,8 @@ def test_bootstrap_db_gives_every_user_a_home_profile(tmp_path):
     assert profile_count == 4
 
 
-def test_bootstrap_db_assigns_seeded_assignment_submissions_to_yuki(tmp_path):
-    db_path = str(tmp_path / "seed_submissions.db")
-    db.init_engine(db_path)
+def test_bootstrap_db_assigns_seeded_assignment_submissions_to_yuki(postgres_db):
+    db.init_engine(postgres_db)
 
     db.bootstrap_db()
 
@@ -75,33 +70,13 @@ def test_bootstrap_db_assigns_seeded_assignment_submissions_to_yuki(tmp_path):
     assert submission_user_ids == {yuki.id}
 
 
-def test_bootstrap_db_creates_new_tables_for_pre_17_database_and_proposal_api_works(tmp_path):
-    """#17より前(assignment_proposals/assignment_recipients未導入)のDBを想定し、
-    再起動で新テーブルだけが追加され、`_check_schema_compatibility`が誤検知しないことを
-    確認する(新テーブルは`create_all()`が既存DBにも作成できるため、旧スキーマ検出とは
-    無関係)。日報シードを持つ新入社員ハルカが存在し、新テーブル追加後も課題案生成が
-    動作することも合わせて確認する。
-    """
-    db_path = str(tmp_path / "pre_17.db")
-    db.init_engine(db_path)
-    db.bootstrap_db()
+def test_bootstrap_db_creates_new_tables_for_pre_17_database_and_proposal_api_works(
+    bootstrapped_db, upgrade_existing,
+):
+    """課題案導入前のテーブル構成に戻し、既存の日報から更新後も生成できることを確認する。"""
+    upgrade_existing("0001_core")
 
-    connection = sqlite3.connect(db_path)
-    connection.execute("DROP TABLE assignment_proposals")
-    connection.execute("DROP TABLE assignment_recipients")
-    connection.commit()
-    connection.close()
-
-    db.bootstrap_db()
-
-    inspector = sqlite3.connect(db_path)
-    table_names = {
-        row[0]
-        for row in inspector.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()
-    }
-    inspector.close()
+    table_names = set(inspect(db._engine).get_table_names())
     assert {"assignment_proposals", "assignment_recipients"} <= table_names
 
     with db.session_scope() as session:

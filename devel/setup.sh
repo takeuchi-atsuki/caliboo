@@ -71,16 +71,10 @@ if ! "$python_cmd" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) els
 fi
 
 if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-  echo "ERROR: node / npm が見つかりません。Node.js 22.4 以降をインストールしてください。" >&2
+  echo "ERROR: node / npm が見つかりません。Node.js 24.15 以降の 24.xをインストールしてください。" >&2
   exit 1
 fi
-# NOTE: frontendのtestスクリプトが指定する --no-experimental-webstorage は Node.js 22.4 で
-#       追加されたフラグのため、それより古いNodeではテストが起動できない。
-if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number);
-              process.exit(major > 22 || (major === 22 && minor >= 4) ? 0 : 1)'; then
-  echo "ERROR: Node.js 22.4 以降が必要です(検出: $(node --version))。" >&2
-  exit 1
-fi
+node "$script_dir/check-node.cjs"
 
 echo "# environment"
 echo "install mode : $install_mode"
@@ -95,23 +89,21 @@ echo
 
 echo "# backend"
 if [ "$install_mode" = "venv" ]; then
-  # NOTE: ensurepip が無い環境(Debian/Ubuntuで python3-venv 未導入)では venv 作成が
-  #       pip を入れる前に失敗し、bin/python だけが残る。bin/python の有無ではなく
-  #       pip が動くかで判定し、壊れた venv は --clear で作り直す。
-  if ! "$venv_dir/bin/python" -m pip --version >/dev/null 2>&1; then
-    if ! "$python_cmd" -m venv --clear "$venv_dir"; then
-      echo "ERROR: venv を作成できませんでした。" >&2
-      echo "       Debian/Ubuntu では sudo apt install python3-venv (または python3.12-venv) を実行してください。" >&2
+  if [ -e "$venv_dir" ]; then
+    if ! "$venv_dir/bin/python" -m pip --version >/dev/null 2>&1; then
+      echo "ERROR: backend/.venv を確認してください。別OSの環境は再利用できません。" >&2
       exit 1
     fi
+  else
+    "$python_cmd" -m venv "$venv_dir"
   fi
   backend_python="$venv_dir/bin/python"
-  "$backend_python" -m pip install --upgrade pip
+  "$backend_python" -m pip install --upgrade -c "$backend_dir/constraints.txt" pip
 else
   backend_python="$python_cmd"
 fi
 
-"$backend_python" -m pip install -e "$backend_dir[dev]"
+"$backend_python" -m pip install -c "$backend_dir/constraints.txt" -e "${backend_dir}[dev]"
 echo
 
 # ----------------------------------------
@@ -128,6 +120,7 @@ echo
 # ----------------------------------------
 
 echo "setup complete!"
+echo "DB の準備 (ホストから起動する場合): bash ./devel/caliboo.sh db"
 echo "開発サーバーの起動: bash ./devel/dev-server.sh"
 echo "  frontend: http://localhost:5173/"
 echo "  backend : http://localhost:8000/"

@@ -39,6 +39,8 @@ def verify_password(password: str, password_hash: str | None) -> bool:
     `password_hash`が`None`のいずれでも、例外を送出せず`False`を返す。
     `hmac.compare_digest`でタイミング攻撃(差分から一致箇所を推測される攻撃)を防ぐ。
     """
+    if password_hash is None:
+        return False
     try:
         algorithm, n_str, r_str, p_str, salt_b64, hash_b64 = password_hash.split("$")
         if algorithm != _ALGORITHM:

@@ -11,6 +11,7 @@ import hmac
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from caliboo_api.auth import password
@@ -32,6 +33,14 @@ from caliboo_api.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def _lock_attempts(session: Session, source: str, *, reset: bool = False) -> None:
+    # 同じ接続元の回数確認と記録を直列化する。最初の失敗前はロック対象の行がない。
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(:scope, hashtext(:source))"),
+        {"scope": 2 if reset else 1, "source": source},
+    )
 
 
 def _to_current_user(user: User, session: Session) -> CurrentUser:
@@ -70,6 +79,7 @@ def login(
     # !NOTE: X-Forwarded-Forは信頼しない。プロキシ運用では信頼済み接続元の設定が必要。
     source = request.client.host if request.client else "unknown"
     now = int(time.time())
+    _lock_attempts(session, source)
     session.query(LoginAttempt).filter(LoginAttempt.attempted_at <= now - 900).delete()
     attempts = session.query(LoginAttempt).filter_by(source=source).order_by(
         LoginAttempt.attempted_at).all()
@@ -77,9 +87,8 @@ def login(
         retry = max(1, math.ceil(attempts[0].attempted_at + 900 - now))
         session.commit()
         raise HTTPException(429, "too many login attempts", headers={"Retry-After": str(retry)})
-    user = session.query(User).filter(User.login_id == payload.loginId).first()
-    has_password = user is not None and user.password_hash
-    password_hash = user.password_hash if has_password else password.DUMMY_PASSWORD_HASH
+    user = session.query(User).filter_by(login_id=payload.loginId).with_for_update().first()
+    password_hash = (user.password_hash if user else None) or password.DUMMY_PASSWORD_HASH
     password_is_valid = password.verify_password(payload.password, password_hash)
 
     if user is None or not password_is_valid or not is_active(session, user.id):
@@ -126,6 +135,7 @@ def change_password(
     """現在のパスワードを確認して変更し、全端末をログアウトさせる。"""
     source = request.client.host if request.client else "unknown"
     now = int(time.time())
+    _lock_attempts(session, source)
     session.query(LoginAttempt).filter(LoginAttempt.attempted_at <= now - 900).delete()
     attempts = session.query(LoginAttempt).filter_by(source=source).order_by(
         LoginAttempt.attempted_at
@@ -134,6 +144,7 @@ def change_password(
         retry = max(1, math.ceil(attempts[0].attempted_at + 900 - now))
         session.commit()
         raise HTTPException(429, "too many password attempts", headers={"Retry-After": str(retry)})
+    session.refresh(user, with_for_update=True)
     if not password.verify_password(
         payload.currentPassword, user.password_hash or password.DUMMY_PASSWORD_HASH
     ) or user.password_hash is None:
@@ -159,6 +170,7 @@ def reset_password(
     """管理者発行コードを消費し、全端末をログアウトさせる。"""
     source = request.client.host if request.client else "unknown"
     now = int(time.time())
+    _lock_attempts(session, source, reset=True)
     session.query(PasswordResetAttempt).filter(
         PasswordResetAttempt.attempted_at <= now - 900
     ).delete()
@@ -169,7 +181,7 @@ def reset_password(
         retry = max(1, math.ceil(attempts[0].attempted_at + 900 - now))
         session.commit()
         raise HTTPException(429, "too many reset attempts", headers={"Retry-After": str(retry)})
-    user = session.query(User).filter_by(login_id=payload.loginId).first()
+    user = session.query(User).filter_by(login_id=payload.loginId).with_for_update().first()
     reset = session.get(PasswordReset, user.id) if user else None
     candidate = hashlib.sha256(payload.resetCode.encode("utf-8")).hexdigest()
     # !NOTE: 未知のIDでも固定長のハッシュを比較し、IDの存在を応答から推測しにくくする。

@@ -1,0 +1,25 @@
+# 相対パスは最初の deploy/docker/compose.yaml が基準。
+name: caliboo-workspace
+services:
+  workspace:
+    build:
+      context: ../../.devcontainer
+    volumes:
+      - ../../:/workspaces/caliboo
+      - node_modules:/workspaces/caliboo/frontend/node_modules
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    secrets: [db_password]
+    environment:
+      TZ: Asia/Tokyo
+      PYTHON: /home/vscode/.venv/bin/python
+      PATH: /home/vscode/.venv/bin:/usr/local/bin:/usr/bin:/bin
+      NODE_OPTIONS: --dns-result-order=ipv4first
+      CALIBOO_DATABASE_URL: postgresql+psycopg://caliboo@db:5432/caliboo
+      CALIBOO_TEST_DATABASE_URL: postgresql+psycopg://caliboo_test@db:5432/caliboo_test
+      CALIBOO_DB_PASSWORD_FILE: /run/secrets/db_password
+      CALIBOO_DEMO_SEED: "true"
+    command: ["sleep", "infinity"]
+volumes:
+  node_modules:

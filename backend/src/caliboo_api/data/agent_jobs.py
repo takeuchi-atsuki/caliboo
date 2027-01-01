@@ -4,12 +4,13 @@ import hashlib
 import json
 import time
 
-from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.data.account_data import now_iso
 from caliboo_api.data.assignment_data import fetch_visible_assignment_statuses
+from caliboo_api.db import lock_user
 from caliboo_api.extension_models import (
     AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthCheckpoint,
     StrengthInterpretation,
@@ -20,6 +21,7 @@ from caliboo_api.services.strength_materials import normalize_strength_materials
 
 def strength_materials(session: Session, user_id: int) -> list[dict]:
     materials = []
+    text: str | None
     reports = session.query(Report).filter_by(user_id=user_id, status="submitted").order_by(
         Report.date.desc(), Report.id.desc()).limit(20).all()
     for report in reports:
@@ -62,6 +64,7 @@ def create_job(session: Session, user_id: int, kind: str, materials: dict,
 
 
 def enqueue_strength(session: Session, user_id: int) -> AgentJob | None:
+    lock_user(session, user_id)
     materials = strength_materials(session, user_id)
     if not materials:
         return None
@@ -73,11 +76,15 @@ def enqueue_strength(session: Session, user_id: int) -> AgentJob | None:
     # !NOTE: 古い材料で後から返ってきた解析が最新の結果を上書きしないようにする。
     older = (AgentJob.user_id == user_id, AgentJob.kind == "strength", AgentJob.id < job.id,
              AgentJob.status.in_(["pending", "failed"]))
-    session.query(StrengthCheckpoint).filter(StrengthCheckpoint.job_id.in_(
-        select(AgentJob.id).where(*older)),
-    ).delete(synchronize_session=False)
-    session.query(AgentJob).filter(*older).update(
-        {"status": "superseded"}, synchronize_session=False)
+    # 完了処理と同じくジョブを先に更新し、確定した対象だけの進捗を削除する。
+    superseded = session.scalars(
+        update(AgentJob).where(*older).values(status="superseded").returning(AgentJob.id)
+        .execution_options(synchronize_session=False)
+    ).all()
+    if superseded:
+        session.query(StrengthCheckpoint).filter(
+            StrengthCheckpoint.job_id.in_(superseded)
+        ).delete(synchronize_session=False)
     session.commit()
     return job
 

@@ -1,0 +1,30 @@
+# 共有DBの管理用。初回はローカルの Unix ソケットだけで起動する。
+name: caliboo-team
+services:
+  database:
+    build:
+      context: .
+      dockerfile: server.Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 60s
+    entrypoint: ["/bin/sh", "/opt/caliboo/start.sh"]
+    environment:
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C --auth-local=peer --auth-host=scram-sha-256
+    volumes:
+      - teamdata:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(cat /proc/1/comm)" = postgres &&
+          gosu postgres psql -XqAt -d caliboo_shared -c
+          "SELECT current_user = 'postgres' AND current_setting('server_version_num')::int / 10000 = 18
+          AND (SELECT datdba FROM pg_database WHERE datname = current_database()) = 'caliboo_migrator'::regrole
+          AND NOT EXISTS (SELECT FROM pg_authid WHERE rolname = 'postgres' AND rolpassword IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM pg_hba_file_rules WHERE error IS NOT NULL)"
+          | grep -qx t
+      interval: 3s
+      timeout: 5s
+      retries: 30
+volumes:
+  teamdata:

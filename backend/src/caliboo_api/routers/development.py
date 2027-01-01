@@ -2,13 +2,13 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from caliboo_api.auth.deps import get_current_user, require_admin
 from caliboo_api.data.account_data import is_active, now_iso
 from caliboo_api.data.agent_jobs import candidate_kind, candidate_view, enqueue_strength, job_view
-from caliboo_api.db import get_session
+from caliboo_api.db import lock_user, get_session
 from caliboo_api.extension_models import (
     AgentJob, AgentJobContext, AgentJobExecution, StrengthCandidate, StrengthCheckpoint,
     StrengthEvaluation, StrengthInterpretation,
@@ -110,6 +110,8 @@ def retry_job(job_id: int, _admin: User = Depends(require_admin),
     if job is None:
         raise HTTPException(404, "job not found")
     member_or_404(session, job.user_id)
+    # !NOTE: ワーカーと同じ順で実行権、ジョブのロックを取得する。
+    session.get(AgentJobExecution, job_id, with_for_update=True)
     updated = session.query(AgentJob).filter_by(id=job_id, status="failed").update(
         {"status": "pending"}, synchronize_session=False)
     if not updated:
@@ -150,6 +152,10 @@ def import_strength(
 def complete_strength_result(job_id: int, payload: StrengthResult, session: Session) -> dict:
     job = pending_job(session, job_id, "strength")
     sources = validate_evidence(payload, validated_strength_materials(job))
+    # ワーカー失敗処理と同じ順序で実行権、ジョブを更新する。
+    session.query(AgentJobExecution).filter_by(job_id=job_id).update(dict(
+        lease_token=None, leased_until=0, next_attempt_at=0, last_error=None,
+    ), synchronize_session=False)
     updated = (
         session.query(AgentJob)
         .filter_by(id=job_id, status="pending")
@@ -181,9 +187,6 @@ def complete_strength_result(job_id: int, payload: StrengthResult, session: Sess
             scope_note=candidate.scopeNote,
         ))
     session.query(StrengthCheckpoint).filter_by(job_id=job_id).delete(synchronize_session=False)
-    session.query(AgentJobExecution).filter_by(job_id=job_id).update(dict(
-        lease_token=None, leased_until=0, next_attempt_at=0, last_error=None,
-    ), synchronize_session=False)
     session.commit()
     return {"imported": len(payload.candidates)}
 
@@ -199,6 +202,7 @@ def decide_strength(
     if row is None:
         raise HTTPException(404, "candidate not found")
     member_or_404(session, row.user_id)
+    lock_user(session, row.user_id)
     kind = candidate_kind(session, row)
     if payload.kind is not None and payload.kind != kind:
         raise HTTPException(422, "candidate kind cannot be changed by decision")
@@ -281,7 +285,7 @@ def evaluate(
     session: Session = Depends(get_session),
 ) -> dict:
     job = session.get(AgentJob, job_id)
-    if job is None or job.kind != "strength" or job.status != "completed":
+    if job is None or job.kind != "strength" or job.status != "completed" or job.result is None:
         raise HTTPException(404, "completed strength job not found")
     expected = set(payload.skillCodes)
     actual = {item["skillCode"] for item in job.result["candidates"]}

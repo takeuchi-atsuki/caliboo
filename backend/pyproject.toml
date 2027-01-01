@@ -10,7 +10,9 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
-    "sqlalchemy>=2.0",
+    "sqlalchemy>=2.0.41,<2.1",
+    "alembic>=1.16,<2",
+    "psycopg[binary]>=3.2,<4",
     "tokenizers>=0.21,<0.24",
     "tzdata; sys_platform == 'win32'",
 ]
@@ -23,14 +25,21 @@ dev = [
     "pytest-cov>=7.1",
     "pytest-socket>=0.8",
     "flake8>=7.3",
+    "mypy>=1.18",
+    "bandit>=1.8",
+    "pip-audit>=2.9",
+    "build>=1.2",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
-# テストが実ネットワークへ出ないことを既定で担保する。
+# 外部への接続を遮断。Windows のイベントループのみ conftest.py でループバックを許可する。
 # --allow-unix-socket を併用するのは、FastAPIのTestClientが内部のイベントループ起動に
 # socketpair(AF_UNIX)を使うため。これを塞ぐとTestClientを使うテストが全て起動できなくなる。
 addopts = "--disable-socket --allow-unix-socket"
@@ -42,4 +51,5 @@ source = ["caliboo_api"]
 branch = true
 
 [tool.setuptools.package-data]
-caliboo_api = ["quiz_assets/*.svg", "tokenizer_assets/*.gz", "tokenizer_assets/*.txt"]
+caliboo_api = ["quiz_assets/*.svg", "tokenizer_assets/*.gz", "tokenizer_assets/*.txt",
+               "migrations/script.py.mako"]

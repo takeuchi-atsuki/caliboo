@@ -114,7 +114,7 @@ Keep/Problem/Tryの3カラム色分け＋「きもち」欄を持つ日報入力
 
 ## 未実装・簡略化した点
 
-- `POST /api/report`はSQLiteの`reports`テーブルへ保存する。採番は`reports.id`のAUTOINCREMENTを利用し、日付からハイフンを除いた`YYYYMMDD`形式を使って`rpt_YYYYMMDD_連番`形式のAPIレスポンス用IDを組み立てる（`docs/api.md`のレスポンス例と`backend/tests/unit/test_report.py`の期待値に合わせた形式）。
+- `POST /api/report`は PostgreSQL の`reports`テーブルへ保存する。採番は`reports.id`のシーケンスを利用し、日付からハイフンを除いた`YYYYMMDD`形式を使って`rpt_YYYYMMDD_連番`形式のAPIレスポンス用IDを組み立てる（`docs/api.md`のレスポンス例と`backend/tests/unit/test_report.py`の期待値に合わせた形式）。
 - 既存のAPI利用者は `GET /api/report/history` で提出済み日報の本文を一覧取得できる。
 - `GET /api/report/drafts`・`DELETE /api/report/drafts/{id}`により、下書きの一覧取得・削除・（一覧から選択しての）編集に対応した。
 - 入力途中の内容の自動保存・復元はブラウザのlocalStorageのみで行い、サーバーには送らない（詳細は「入力内容の自動保存・復元」参照）。そのため別の端末・ブラウザでは復元候補が出ない。保存先のキーは1つだけで単一タブでの利用を前提としており、同じブラウザで複数タブを開いて入力した場合は最後に書き込んだタブの内容が残る。

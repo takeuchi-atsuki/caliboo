@@ -5,7 +5,7 @@ import logging
 import time
 
 from fastapi import HTTPException
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert
 
 from caliboo_api.data.account_data import now_iso
 from caliboo_api.data.assignment_proposal_data import save_generated_proposal
@@ -13,7 +13,7 @@ from caliboo_api.data.job_execution import (
     JOB_KINDS, LostClaim, ModelChanged, StrengthCheckpoints, claim_next, record_failure,
 )
 from caliboo_api.data.proposal_extensions import today_jst
-from caliboo_api.db import session_scope
+from caliboo_api.db import lock_user, session_scope
 from caliboo_api.extension_models import AgentJobExecution, ProposalAutomation
 from caliboo_api.routers.development import complete_strength_result, pending_job
 from caliboo_api.routers.proposal_agent import complete_proposal_result
@@ -51,6 +51,7 @@ def process_next(config: llm.LLMSettings) -> bool:
             elif claim.kind == "proposal":
                 complete_proposal_result(claim.id, output, session)
             else:
+                lock_user(session, claim.user_id)
                 job = pending_job(session, claim.id, "proposal_initial")
                 today = today_jst()
                 automation = session.get(ProposalAutomation, job.user_id)

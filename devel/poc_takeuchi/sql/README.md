@@ -1,10 +1,10 @@
-# Caliboo を題材にした SQLite SQL 演習
+# Caliboo を題材にした PostgreSQL 演習
 
-Python 標準ライブラリの `sqlite3` とメモリDBだけを使用する。`schema.sql` に4表と教材データ、`exercises.sql` に6問のSQLを保存した。制約違反とトランザクションのロールバックも `run.py` で実行する。
+バックエンドの psycopg とローカルの `caliboo_test` DBで一時テーブルを使用する。`schema.sql` に4表と教材データ、`exercises.sql` に6問のSQLを保存した。制約違反とトランザクションのロールバックも `run.py` で実行する。
 
 ## 再実行
 
-リポジトリのルートから実行する。
+[インストールガイド](../../../docs/installation.md) に従ってローカルDBを起動し、バックエンドの仮想環境と接続設定を有効にしてルートから実行する。
 
 ```bash
 python3 devel/poc_takeuchi/sql/run.py
@@ -16,4 +16,4 @@ python3 devel/poc_takeuchi/sql/run.py
 
 ## 限界
 
-教材の4人・2課題・4提出だけを検証する。実アプリのDB接続、実スキーマとの一致、並行トランザクション、性能、大量データでの動作は対象外。SQLiteのバージョンによって制約違反のエラーメッセージが変わる可能性がある。
+教材の4人・2課題・4提出だけを検証する。実アプリのDB接続、実スキーマとの一致、並行トランザクション、性能、大量データでの動作は対象外。外部キー違反は SQLSTATE 23503 で識別する。旧版の実行記録は `result.json` に残している。
