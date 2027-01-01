@@ -2,14 +2,16 @@
 
 ## 使い方を選ぶ
 
+まずは各自の PC だけで開発できます。共有 DB の接続先、GitHub の Secret、外部 AI キーの設定は不要です。通常の `start` でローカルの PostgreSQL 18 に最新のマイグレーションを適用し、画面と API を起動します。各 PC のデータは独立しています。
+
 | 目的 | 必要なもの | データの場所 |
 | --- | --- | --- |
-| 配布 ZIP をそのまま起動 | Docker Desktop と Docker Compose v2 以降 | PC ごとの名前付きボリューム |
+| 配布 ZIP をそのまま起動 | Docker Desktop または WSL 内の Docker Engine と Compose v2 以降 | PC ごとの名前付きボリューム |
 | コードを変更して自動リロード | 上記と Python 3.12、Node.js 24.15 以上の 24.x、npm、Bash | 同じ PC の PostgreSQL |
 | VS Code で依存関係もコンテナ化 | Docker Desktop、VS Code、Dev Containers 拡張 | 開発コンテナ専用ボリューム |
 | 3〜5 人で同じ記録を閲覧 | Docker Desktop と管理者から受け取った個別の接続権限 | [共有 PostgreSQL](database.md) |
 
-Windows では Linux コンテナを有効にし、macOS では CPU に合う [Docker Desktop](https://docs.docker.com/get-started/get-docker/) を使用してください。初回ビルドにはインターネット接続が必要です。通常の起動に外部 AI のキーは不要です。
+Windows では Linux コンテナを有効にし、macOS では CPU に合う [Docker Desktop](https://docs.docker.com/get-started/get-docker/) を使用してください。初回ビルドにはインターネット接続が必要です。
 
 > [!IMPORTANT]
 > 旧 SQLite の日報などを引き継ぐ場合は、先に [移行手順](database.md) を実施してください。通常起動でデモデータが入った DB には取り込めません。
@@ -17,10 +19,10 @@ Windows では Linux コンテナを有効にし、macOS では CPU に合う [D
 ## 配布 ZIP から起動する
 
 1. ZIP を書き込み可能な短いパスへ展開します。Git を使う場合は対象ブランチをチェックアウトします。
-2. `README.md` と `deploy/` があるルートでターミナルを開き、`docker version` と `docker compose version` で接続を確認します。
+2. `README.md` と `deploy/` があるルートでターミナルを開きます。Docker が WSL の Ubuntu 内だけにある場合は、ここで PowerShell から `wsl.exe -d Ubuntu` を実行します。Docker が動くターミナルで `docker version` と `docker compose version` を確認します。
 3. 以下のどちらかを実行します。初回はローカル専用の長いランダムな DB パスワードを決め、パスワードマネージャーに保存します。同じボリュームでは毎回同じ値を入力します。入力は画面に表示されません。
 
-### Windows PowerShell
+### Windows PowerShell と Docker Desktop
 
 ```powershell
 .\devel\caliboo.ps1 start
@@ -30,6 +32,8 @@ Windows では Linux コンテナを有効にし、macOS では CPU に合う [D
 組織の実行ポリシーで PowerShell スクリプトが制限されている場合は Git Bash を利用できます。ポリシー変更は不要です。
 
 ### macOS・Git Bash・WSL
+
+WSL 内の Docker Engine を使う場合は、起動中も Ubuntu のターミナルを開いたままにします。終了時は同じ場所で `bash devel/caliboo.sh down` を実行してから `exit` で戻ります。
 
 ```bash
 bash devel/caliboo.sh start
@@ -55,6 +59,8 @@ bash devel/caliboo.sh status
 | スキーマの整合性検査 | `.\devel\caliboo.ps1 check` | `bash devel/caliboo.sh check` |
 | バックエンド全テスト | `.\devel\caliboo.ps1 test` | `bash devel/caliboo.sh test` |
 | 停止 | `.\devel\caliboo.ps1 down` | `bash devel/caliboo.sh down` |
+
+Docker で起動した画面と API にソースの変更を反映するには、もう一度 `start` を実行します。編集のたびに自動で反映する場合は [ホストでコードを編集する](#ホストでコードを編集する) か [Dev Container](#dev-container-で開発する) を使います。
 
 `down` はコンテナとネットワークを停止・削除し、PostgreSQL のボリュームを残します。次の `start` で提出済みの日報を確認できます。テスト中に起動した DB も利用後は `down` で止めます。
 

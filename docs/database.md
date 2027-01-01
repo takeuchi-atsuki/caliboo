@@ -99,12 +99,20 @@ docker compose --env-file deploy/docker/compose-vars -f deploy/docker/compose.sh
 
 ## GitHub Actions の初期設定
 
-[ワークフロー](../.github/workflows/ci.yaml) は標準ホストランナーと `contents: read` を使用します。成果物や依存キャッシュを GitHub に保存しません。
+標準ホストランナーと `contents: read` を使います。成果物や依存キャッシュを GitHub に保存しません。
 
-1. 管理者がリポジトリの Settings → Environments に [環境](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) `shared-postgresql` を作り、デプロイ対象を `main` に制限します。必要に応じて承認者を設定します。
-2. Environment secret の `CALIBOO_MIGRATION_URL` に所有ロール用の TLS 接続 URL を設定します。PR には渡しません。未設定なら適用を停止し、エラーにします。
-3. `main` を保護し、PR による変更、レビュー、最新のベースへの追従を求めます。必須チェックは `PostgreSQL 18 and Python`、`Frontend`、`Source ZIP (windows-latest)`、`Source ZIP (macos-latest)`、`Clean install and Chromium` です。共有 DB のジョブは PR で実行されません。
-4. 初回マージ前にバックアップと復元手順を確認します。マージ後は `main` の push で再検査し、先端コミットだけを直列にデプロイします。`Migrate shared PostgreSQL` が成功したら同じ版の API に切り替えます。コードの自動配布や各 PC の DB 更新は行いません。
+### ローカル DB だけで開発する場合
+
+共有用の Environment、Secret、変数の設定は不要です。[ワークフロー](../.github/workflows/ci.yaml) は PR と `main` の push で一時 PostgreSQL 18 を作り、マイグレーション、テストとビルドを検証します。共有 DB のジョブ `Migrate shared PostgreSQL` は既定でスキップされます。各自の DB は最新のコードを取得して `start` または `db` を実行すると更新されます。
+
+`main` を保護する場合は、PR による変更と最新のベースへの追従を求め、共同開発者がそろったらレビュー人数を設定します。必須チェックは `PostgreSQL 18 and Python`、`Frontend`、`Source ZIP (windows-latest)`、`Source ZIP (macos-latest)`、`Clean install and Chromium` の 5 件です。共有 DB のジョブは必須チェックに含めません。
+
+### 後から共有 DB の自動移行を有効にする場合
+
+1. サーバー、接続経路、バックアップと復元手順を確認します。管理者がリポジトリの Settings → Environments に [環境](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) `shared-postgresql` を作り、デプロイ対象を `main` ブランチに制限します。必要に応じて承認者を設定します。
+2. その環境の Secret `CALIBOO_MIGRATION_URL` に所有ロール用の TLS 接続 URL を設定します。PR には渡しません。
+3. Settings → Secrets and variables → Actions → Variables → New repository variable で [リポジトリ変数](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables) `CALIBOO_SHARED_MIGRATIONS` を `true` にします。ジョブ開始前の判定に使うため、Environment 変数には設定しません。自動移行を有効にした後に Secret が欠けていればエラーになります。
+4. Actions → Caliboo → Run workflow で `main` を実行するか、次の `main` へのマージ時に初回の更新を行います。全検査の合格後、先端コミットだけを直列に適用します。`Migrate shared PostgreSQL` の成功を確認してから同じ版の API に切り替えます。各 PC のデータは自動同期されません。自動移行を止めるにはリポジトリ変数を `false` にするか削除します。
 
 ### 変更を追加する
 

@@ -145,7 +145,11 @@ jobs:
   deploy:
     name: Migrate shared PostgreSQL
     needs: [backend, frontend, package, distribution]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # 共有 DB を使うチームだけが Repository variable で有効にする。
+    if: >-
+      vars.CALIBOO_SHARED_MIGRATIONS == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: shared-postgresql
     concurrency:

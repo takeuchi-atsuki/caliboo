@@ -84,7 +84,9 @@ ALTER ROLE caliboo_migrator LOGIN;
 
 Secret には管理者が `postgresql://caliboo_migrator:PASSWORD@HOST:PORT/caliboo_shared?sslmode=verify-full` の形式で登録します。`HOST` は証明書の対象 DNS 名、`PORT` は VPN 側のポートです。パスワード中の予約文字をパーセントエンコードします。システムが信頼する CA を使ってください。独自 CA の場合はランナーとアプリにルート証明書を配布し、各 URL の `sslrootcert` に読み取り可能な絶対パスを指定します。
 
-PR では使い捨て DB に対する検証だけを行います。接続経路と Secret の準備が済んでからマージし、`main` の `Migrate shared PostgreSQL` の成功を確認します。失敗時は原因を修正して `main` のワークフローを再実行します。SQLite から移行する場合はアプリ用 ZIP の `docs/database.md` を参照し、利用者の接続開始前に取り込みと照合を終えます。
+ローカル開発中は共有 DB の更新が既定で無効です。接続経路、Secret、バックアップの準備が済んだら、Settings → Secrets and variables → Actions → Variables でリポジトリ変数 `CALIBOO_SHARED_MIGRATIONS` を `true` にします。
+
+Actions → Caliboo → Run workflow で `main` を実行するか、次回のマージ後に `Migrate shared PostgreSQL` の成功を確認します。PR では使い捨て DB に対する検証だけを行います。失敗時は原因を修正して `main` のワークフローを再実行します。SQLite から移行する場合はアプリ用 ZIP の `docs/database.md` を参照し、利用者の接続開始前に取り込みと照合を終えます。
 
 ## 5. 開発者別のアカウントを有効にする
 
