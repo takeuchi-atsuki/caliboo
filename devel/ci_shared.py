@@ -12,24 +12,34 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "deploy/docker"
 
 DEVELOPERS = tuple(f"developer_{number}" for number in range(1, 6))
-ROLES = r"""
-\getenv ddl_password TEST_DDL_PASSWORD
-CREATE ROLE caliboo_migrator LOGIN PASSWORD :'ddl_password';
-CREATE ROLE caliboo_runtime NOLOGIN;
-CREATE DATABASE caliboo_shared OWNER caliboo_migrator;
-REVOKE ALL ON DATABASE caliboo_shared FROM PUBLIC;
-GRANT CONNECT ON DATABASE caliboo_shared TO caliboo_migrator;
+LOCKED = """
+DO $$
+BEGIN
+    IF current_setting('listen_addresses') <> ''
+       OR current_setting('server_version_num')::int / 10000 <> 18
+       OR EXISTS (SELECT FROM pg_hba_file_rules WHERE error IS NOT NULL)
+       OR EXISTS (SELECT FROM pg_authid WHERE rolpassword IS NOT NULL)
+       OR EXISTS (SELECT FROM pg_roles WHERE rolcanlogin AND rolname <> 'postgres')
+       OR (SELECT count(*) FROM pg_roles WHERE rolname LIKE 'developer_%'
+           AND pg_has_role(oid, 'caliboo_runtime', 'member')) <> 5
+       OR EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN
+        RAISE EXCEPTION 'Unexpected team database state';
+    END IF;
+END $$;
 """
 
 
 def run(directory: Path) -> None:
     project = "caliboo-tls-" + secrets.token_hex(10)
-    env = dict(os.environ, CALIBOO_TEST_TLS_DIR=str(directory),
-               CALIBOO_TEST_SETUP_PASSWORD=secrets.token_hex(32),
+    env = dict(os.environ, CALIBOO_SERVER_TLS_DIR=str(directory),
                TEST_DDL_PASSWORD=secrets.token_hex(32))
     env.pop("CALIBOO_DATABASE_URL", None)
     base = ["docker", "compose", "-p", project, "--env-file", str(CONFIG / "compose-vars"),
-            "-f", str(CONFIG / "compose.shared.yaml"), "-f", str(CONFIG / "compose.tls-test.yaml")]
+            "-f", str(CONFIG / "compose.server.yaml"), "-f", str(CONFIG / "compose.shared.yaml")]
+    overlay = ["-f", str(CONFIG / "compose.tls-test.yaml")]
+    admin = ["exec", "-T", "--user", "postgres"]
+    psql = ["database", "psql", "-X", "-U", "postgres", "-v", "ON_ERROR_STOP=1",
+            "-d", "caliboo_shared"]
 
     def compose(
         *args: str,
@@ -37,7 +47,7 @@ def run(directory: Path) -> None:
     ) -> None:
         # 各クライアントが受け取る接続先は自分のロールだけ。並行処理で環境を共有しない。
         settings = env if database_url is None else dict(env, CALIBOO_DATABASE_URL=database_url)
-        result = subprocess.run([*base, *args], input=stdin, text=True, check=succeeds,
+        result = subprocess.run([*base, *overlay, *args], input=stdin, text=True, check=succeeds,
                                 capture_output=not succeeds, env=settings)
         if not succeeds:
             if result.returncode != 1 or "OperationalError" not in result.stderr:
@@ -55,23 +65,37 @@ def run(directory: Path) -> None:
         cwd=directory, check=True, stderr=subprocess.DEVNULL,
     )
     try:
-        compose("build", "--quiet", "backend")
+        compose("build", "--quiet", "backend", "database")
         compose("up", "-d", "--wait", "--wait-timeout", "120", "database")
-        compose("exec", "-T", "-e", "TEST_DDL_PASSWORD",
-                "database", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", stdin=ROLES)
+        compose(*admin, *psql, stdin=LOCKED)
+        print("Private PostgreSQL 18 bootstrap, disabled logins and empty database OK")
+        overlay[:0] = ["-f", str(CONFIG / "compose.server-tls.yaml")]
+        compose("up", "-d", "--wait", "--wait-timeout", "120", "database")
+        # TLS 検証を外したクライアントがパスワード認証に進むこと自体を禁止する。
+        plain = subprocess.run(
+            [*base, *overlay, *admin, "database", "psql", "-Xw",
+             "host=127.0.0.1 dbname=caliboo_shared user=caliboo_migrator sslmode=disable",
+             "-c", "SELECT 1"], text=True, capture_output=True, env=env,
+        )
+        if plain.returncode != 2 or "pg_hba.conf rejects connection" not in plain.stderr:
+            raise RuntimeError("暗号化しない TCP 接続が拒否されませんでした")
+        print("Unencrypted PostgreSQL connection rejected")
+        compose(*admin, "-e", "TEST_DDL_PASSWORD", *psql,
+                stdin="\\getenv ddl_password TEST_DDL_PASSWORD\n"
+                "ALTER ROLE caliboo_migrator LOGIN PASSWORD :'ddl_password';\n")
         ddl = url("caliboo_migrator", env.pop("TEST_DDL_PASSWORD"))
         migrate = ["run", "--rm", "--no-deps", "backend", "python", "-m", "caliboo_api.migrate"]
         compose(*migrate, "upgrade", "--shared", succeeds=False,
                 database_url=ddl.replace("/run/test-root.crt", "system"))
         compose(*migrate, "upgrade", "--shared", database_url=ddl)
-        compose("exec", "-T", "database", "psql", "-U", "caliboo_migrator",
-                "-d", "caliboo_shared", stdin=(CONFIG / "shared-access.sql").read_text("utf-8"))
+        compose(*admin, *psql, "-c", "SET ROLE caliboo_migrator",
+                "-f", "/opt/caliboo/shared-access.sql")
         addresses = {}
         for name in DEVELOPERS:
             env["TEST_APP_PASSWORD"] = secrets.token_hex(32)
-            compose("exec", "-T", "-e", "TEST_APP_PASSWORD", "database", "psql", "-U", "postgres",
-                    "-v", "ON_ERROR_STOP=1", stdin="\\getenv app_password TEST_APP_PASSWORD\n"
-                    f"CREATE ROLE {name} LOGIN PASSWORD :'app_password' IN ROLE caliboo_runtime;\n")
+            compose(*admin, "-e", "TEST_APP_PASSWORD", *psql,
+                    stdin="\\getenv app_password TEST_APP_PASSWORD\n"
+                    f"ALTER ROLE {name} LOGIN PASSWORD :'app_password';\n")
             addresses[name] = url(name, env.pop("TEST_APP_PASSWORD"))
 
         client = Path(__file__).with_name("ci_shared_client.py").read_text("utf-8")

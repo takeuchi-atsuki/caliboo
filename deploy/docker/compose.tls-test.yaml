@@ -1,32 +1,8 @@
-# ci_shared.py が作る一時環境。業務用DBのホストポートやボリュームには接続しない。
+# ci_shared.py の一時 DB 専用。ホストへのポート転送はテスト中も常に無効。
 services:
   database:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/setup_password
-      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
-    secrets: [setup_password]
-    tmpfs:
-      - /var/lib/postgresql
-      - /certs
-    volumes:
-      - ${CALIBOO_TEST_TLS_DIR:?}:/fixtures:ro
-    entrypoint:
-      - sh
-      - -ec
-      - |
-        cp /fixtures/server.* /certs/
-        chown postgres:postgres /certs/server.*
-        chmod 600 /certs/server.key
-        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/certs/server.key
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 2s
-      timeout: 5s
-      retries: 30
+    restart: "no"
+    ports: !reset []
   backend:
     volumes:
-      - ${CALIBOO_TEST_TLS_DIR:?}/server.crt:/run/test-root.crt:ro
-secrets:
-  setup_password:
-    environment: CALIBOO_TEST_SETUP_PASSWORD
+      - ${CALIBOO_SERVER_TLS_DIR:?}/server.crt:/run/test-root.crt:ro

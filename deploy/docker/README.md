@@ -6,8 +6,10 @@
 | --- | --- |
 | [compose.yaml](compose.yaml) | PC ごとの DB、移行、API、画面、テスト |
 | [compose.shared.yaml](compose.shared.yaml) | 外部の共有 DB に実行権限だけで接続する API と画面 |
+| [compose.server.yaml](compose.server.yaml) | [常時稼働サーバー](README.server.md) の初期化。TCP は無効 |
+| [compose.server-tls.yaml](compose.server-tls.yaml) | 証明書を指定し、サーバー内のループバックへ TLS 専用ポートを転送 |
 | [compose.smoke.yaml](compose.smoke.yaml) | 配布 ZIP のブラウザー検証専用 |
-| [compose.tls-test.yaml](compose.tls-test.yaml) | 共有設定に重ねる Linux CI 用のテスト DB |
+| [compose.tls-test.yaml](compose.tls-test.yaml) | サーバーと共有クライアントの設定に重ね、ホストへのポート転送を解除する Linux CI 用の設定 |
 | [init.sql](init.sql) | 新しいローカルボリュームにアプリ用・テスト用の DB とロールを作成 |
 | [shared-access.sql](shared-access.sql) | 専用の共有 DB に実行権限を付与 |
 

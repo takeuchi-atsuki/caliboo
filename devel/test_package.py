@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 from zipfile import ZipFile
 
-from package import MANIFEST, REQUIRED, allowed, build, verify
+from package import MANIFEST, REQUIRED, SERVER_FILES, allowed, build, verify
 from snapshot_sqlite import backup
 
 
@@ -47,6 +47,25 @@ class DistributionTests(TestCase):
         with self.assertRaises(FileNotFoundError):
             build(self.root)
         self.assertEqual(archive.read_bytes(), before)
+
+    def test_server_archive_has_only_bootstrap_sources_and_no_credentials(self):
+        for item in ("server.key", "server.crt", "server.local"):
+            self.assertFalse(allowed(f"deploy/docker/server/{item}"))
+        archive = build(self.root, server_only=True)
+        verify(archive, server_only=True)
+        with ZipFile(archive) as package:
+            self.assertEqual(
+                set(package.namelist()),
+                {"Caliboo-Server/" + item for item in SERVER_FILES | {MANIFEST}},
+            )
+            self.assertEqual(package.read("Caliboo-Server/compose.server.yaml"),
+                             b"deploy/docker/compose.server.yaml")
+        with self.assertRaises(ValueError):
+            verify(archive, server_only=False)
+        with ZipFile(archive, "a") as package:
+            package.writestr("Caliboo-Server/extra.txt", "unexpected")
+        with self.assertRaises(ValueError):
+            verify(archive, server_only=True)
 
     def test_failed_write_and_failed_validation_preserve_previous_release(self):
         archive = build(self.root)

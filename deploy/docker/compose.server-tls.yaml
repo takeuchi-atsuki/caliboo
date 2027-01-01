@@ -1,0 +1,22 @@
+# 公開証明書と対応する鍵は運用側で用意する。DB はホストのループバックにのみ転送する。
+services:
+  database:
+    environment:
+      CALIBOO_SERVER_TLS: "true"
+    tmpfs:
+      - /run/caliboo-tls
+    volumes:
+      - type: bind
+        source: ${CALIBOO_SERVER_TLS_DIR:?Set the absolute directory containing server.crt and server.key}/server.crt
+        target: /run/secrets/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CALIBOO_SERVER_TLS_DIR:?Set the absolute directory containing server.crt and server.key}/server.key
+        target: /run/secrets/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:${CALIBOO_SHARED_PORT:-55433}:5432"

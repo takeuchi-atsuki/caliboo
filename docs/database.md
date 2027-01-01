@@ -9,6 +9,8 @@
 | PR と main の CI | ランナーに作る一時 PostgreSQL 18 | 比較元からの移行、空 DB への適用、再実行、差分検査 |
 | チーム共通の記録 | 管理者が用意する専用 PostgreSQL 18 | 保護した GitHub Environment から、合格した main を適用 |
 
+共有サーバーが未設置、または停止中でも、各 PC のローカル開発と PR の検証は継続できます。共有 DB を別の常時稼働サーバーに設置すれば、管理者の PC を停止しても共同作業やマージ後の更新を続けられます。
+
 3〜5 人の開発者は、ブランチごとの変更を個人の DB で試します。チームの同じ日報を使う場合だけ、全員が同じ版のアプリから共有 DB に接続します。ローカル DB 間のレコードの自動同期はありません。PR で共有 DB に接続することもありません。
 
 > [!IMPORTANT]
@@ -49,6 +51,12 @@ python -m caliboo_api.migrate check
 
 DB 管理者が専用の PostgreSQL 18 と接続経路を用意します。安定した DNS 名と検証可能なサーバー証明書が必要です。開発者の PC と移行ランナーからのみ接続を許可し、インターネット全体に DB ポートを開放しません。閉域の場合は組織で承認した接続経路と、必要に応じてデプロイジョブ専用のランナーを用意します。PR のコードは共有 DB に到達できるランナーで動かしません。
 
+### Docker で新しい共有サーバーを構築する
+
+[サーバー管理者用の手順](../deploy/docker/README.server.md) に従います。専用 ZIP は [配布ガイド](../devel/README.md) の `--server` で作れます。初回は外部ポートなしで起動し、専用 DB、移行ロール、権限グループと開発者 5 人分のロールを作成します。接続経路と TLS の用意が済むまでチームのログインは無効です。この手順では次の手動作成 SQL を重ねて実行しないでください。
+
+### 用意済みの PostgreSQL 18 に手動で作成する
+
 以下は専用インスタンスでの初回例です。マネージド DB では同等の設定を管理画面で行えます。DB 管理者が `psql` でロールを作成し、パスワードは対話入力で個別に設定します。既存のロールや DB を再利用する場合は権限と所有者を先に確認してください。
 
 ```sql
@@ -68,6 +76,8 @@ GRANT CONNECT ON DATABASE caliboo_shared TO caliboo_migrator;
 CREATE ROLE developer_a LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE IN ROLE caliboo_runtime;
 \password developer_a
 ```
+
+### 共有 DB への接続 URL
 
 接続 URL の形は `postgresql://USER:PASSWORD@HOST:5432/caliboo_shared?sslmode=verify-full` です。ユーザー名とパスワードの予約文字はパーセントエンコードします。システムのルート証明書を既定で使い、[TLS のホスト名・証明書を検証](https://www.postgresql.org/docs/18/libpq-ssl.html) します。独自 CA では接続するコンテナとランナーに CA 証明書を読み取り専用で提供し、`sslrootcert` にそれぞれの環境の絶対パスを指定します。共有 URL の追加オプションは `sslrootcert`、`connect_timeout`、`application_name` に限ります。
 

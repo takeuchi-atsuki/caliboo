@@ -23,7 +23,12 @@ TOP_LEVEL = {
     "AGENTS.md", "BACKLOG.md", "CHANGELOG.md", "README.md", ".dockerignore",
     ".gitattributes", ".gitignore",
 }
-REQUIRED = TOP_LEVEL | {
+SERVER_FILES = {
+    "compose-vars", "compose.server.yaml", "compose.server-tls.yaml", "shared-access.sql",
+    "server.Dockerfile", "server.Dockerfile.dockerignore", "README.server.md",
+    "server/init.sql", "server/start.sh", "server/pg_hba.conf", "server/pg_hba-tls.conf",
+}
+REQUIRED = TOP_LEVEL | {f"deploy/docker/{name}" for name in SERVER_FILES} | {
     ".codex/skills/caliboo-strength-run/scripts/jobs.py",
     ".github/workflows/ci.yaml",
     "backend/pyproject.toml", "backend/constraints.txt", "backend/alembic.ini",
@@ -34,8 +39,7 @@ REQUIRED = TOP_LEVEL | {
     "frontend/vite.config.ts", "docs/installation.md", "docs/database.md",
     "deploy/docker/backend.Dockerfile", "deploy/docker/frontend.Dockerfile",
     "deploy/docker/compose.yaml", "deploy/docker/compose.shared.yaml",
-    "deploy/docker/compose-vars", "deploy/docker/init.sql", "deploy/docker/nginx.conf",
-    "deploy/docker/shared-access.sql", "deploy/docker/compose.tls-test.yaml",
+    "deploy/docker/init.sql", "deploy/docker/nginx.conf", "deploy/docker/compose.tls-test.yaml",
     "devel/ci-backend.sh", "devel/ci_migrate.py", "devel/ci_shared.py",
     "devel/ci_shared_client.py",
     "devel/snapshot_sqlite.py",
@@ -71,7 +75,7 @@ def allowed(name: str) -> bool:
         part = part.casefold()
         if (part in EXCLUDED or part.startswith((".env", ".coverage"))
                 or part.endswith((".egg-info", ".local", ".pyc", ".tsbuildinfo", ".log",
-                                  ".key", ".pem", ".p12", ".pfx", ".dump", ".bak", ".zip"))
+                                  ".key", ".pem", ".crt", ".p12", ".pfx", ".dump", ".bak", ".zip"))
                 or ".sqlite" in part or ".db" in part):
             return False
     return True
@@ -125,42 +129,55 @@ def distribution_content(root: Path, name: str) -> bytes:
 
 def add_file(package: ZipFile, name: str, content: bytes) -> None:
     # Windows から作った ZIP を macOS で展開しても、DB コンテナが init.sql を読める。
-    entry = ZipInfo("Caliboo/" + name)
+    entry = ZipInfo(name)
     entry.create_system = 3
     entry.external_attr = (0o100755 if name.endswith(".sh") else 0o100644) << 16
     package.writestr(entry, content, compress_type=ZIP_DEFLATED)
 
 
-def verify(archive: Path) -> None:
+def verify(archive: Path, *, server_only: bool = False) -> None:
+    prefix = "Caliboo-Server/" if server_only else "Caliboo/"
     with ZipFile(archive) as package:
-        manifest = json.loads(package.read("Caliboo/" + MANIFEST))
-        expected = sorted(["Caliboo/" + name for name in [*manifest, MANIFEST]])
-        if sorted(package.namelist()) != expected or not REQUIRED.issubset(manifest):
+        if prefix + MANIFEST not in package.namelist():
+            raise ValueError("指定した配布対象の目録がありません")
+        manifest = json.loads(package.read(prefix + MANIFEST))
+        if not isinstance(manifest, dict):
+            raise ValueError("ZIPの目録形式が正しくありません")
+        expected = sorted([prefix + name for name in [*manifest, MANIFEST]])
+        complete = set(manifest) == SERVER_FILES if server_only else REQUIRED.issubset(manifest)
+        if sorted(package.namelist()) != expected or not complete:
             raise ValueError("ZIPのファイル一覧が一致しません")
         for name, digest in manifest.items():
-            if (not allowed(name)
-                    or hashlib.sha256(package.read("Caliboo/" + name)).hexdigest() != digest):
+            source = "deploy/docker/" + name if server_only else name
+            if (not allowed(source)
+                    or hashlib.sha256(package.read(prefix + name)).hexdigest() != digest):
                 raise ValueError(f"ZIP内容の検査に失敗しました {name}")
 
 
-def build(root: Path = ROOT) -> Path:
+def build(root: Path = ROOT, *, server_only: bool = False) -> Path:
     paths = files(root)
+    folder = "Caliboo-Server" if server_only else "Caliboo"
+    if server_only:
+        # サーバーには初期化用の明示したファイルだけを配布する。
+        paths = sorted(SERVER_FILES)
     directory = root / "release"
     if directory.is_symlink() or directory.is_junction():
         raise ValueError("出力先にリンクは使用できません")
     directory.mkdir(exist_ok=True)
-    output = directory / f"{date.today():%Y%m%d}_Caliboo.zip"
+    output = directory / f"{date.today():%Y%m%d}_{folder}.zip"
     with NamedTemporaryFile(dir=directory, suffix=".tmp", delete=False) as temp:
         staging = Path(temp.name)
     try:
         hashes = {}
         with ZipFile(staging, "w", compression=ZIP_DEFLATED) as package:
             for name in paths:
-                content = distribution_content(root, name)
+                source = "deploy/docker/" + name if server_only else name
+                content = distribution_content(root, source)
                 hashes[name] = hashlib.sha256(content).hexdigest()
-                add_file(package, name, content)
-            add_file(package, MANIFEST, (json.dumps(hashes, indent=2) + "\n").encode("utf-8"))
-        verify(staging)
+                add_file(package, f"{folder}/{name}", content)
+            data = (json.dumps(hashes, indent=2) + "\n").encode("utf-8")
+            add_file(package, f"{folder}/{MANIFEST}", data)
+        verify(staging, server_only=server_only)
         # !NOTE: 検査が完了した同一ファイルシステム上のZIPだけで前回の正常版を置換する。
         os.replace(staging, output)
     finally:
@@ -169,5 +186,6 @@ def build(root: Path = ROOT) -> Path:
 
 
 if __name__ == "__main__":
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    print(build())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", action="store_true", help="共有 PostgreSQL 用 ZIP だけを作成")
+    print(build(server_only=parser.parse_args().server))
